@@ -1,0 +1,1594 @@
+diff --git a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.h b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.h
+index 1bb045354df..932ed5c45ef 100644
+--- a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.h
++++ b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.h
+@@ -52,6 +52,12 @@ NS_ASSUME_NONNULL_BEGIN
+ /// @return A raw pointer to the texture of the drawable, ownership is not transferred.
+ - (void * CMP_BORROWED)drawableTexture:(void * CMP_BORROWED)drawablePtr;
+ 
++/// Returns the width of the drawable's Metal texture in pixels.
++- (NSUInteger)drawableTextureWidth:(void * CMP_BORROWED)drawablePtr;
++
++/// Returns the height of the drawable's Metal texture in pixels.
++- (NSUInteger)drawableTextureHeight:(void * CMP_BORROWED)drawablePtr;
++
+ /// Presents a drawable to the screen immediately.
+ /// @param drawablePtr A raw pointer to the drawable to be presented, indicating transfer of ownership.
+ - (void)presentDrawable:(void * CMP_CONSUMED)drawablePtr;
+diff --git a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.m b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.m
+index 7836d48b853..4d5a91cc938 100644
+--- a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.m
++++ b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitObjcUtils/CMPMetalDrawablesHandler.m
+@@ -55,6 +55,20 @@
+     return texturePtr;
+ }
+ 
++- (NSUInteger)drawableTextureWidth:(void * CMP_BORROWED)drawablePtr {
++    assert(drawablePtr != NULL);
++
++    id <CAMetalDrawable> drawable = (__bridge id <CAMetalDrawable>)drawablePtr;
++    return drawable.texture.width;
++}
++
++- (NSUInteger)drawableTextureHeight:(void * CMP_BORROWED)drawablePtr {
++    assert(drawablePtr != NULL);
++
++    id <CAMetalDrawable> drawable = (__bridge id <CAMetalDrawable>)drawablePtr;
++    return drawable.texture.height;
++}
++
+ - (void)presentDrawable:(void * CMP_CONSUMED)drawablePtr {
+     assert(drawablePtr != NULL);
+     
+diff --git a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj
+index 582a35827ed..fa66e2fe513 100644
+--- a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj
++++ b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj
+@@ -47,6 +47,7 @@
+ 		997DFCF52B18E276000B56B5 /* XCTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 997DFCF42B18E276000B56B5 /* XCTestCase.swift */; };
+ 		997DFCFD2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 997DFCFC2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.swift */; };
+ 		99A83D5A2F2CC4FB00BB5698 /* CMPMetalLayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A83D592F2CC4FB00BB5698 /* CMPMetalLayerTests.swift */; };
++		3CF879CBB81B46329F82E2CA /* CMPMetalDrawablesHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB6E7F1012C940088146F703 /* CMPMetalDrawablesHandlerTests.swift */; };
+ 		99CC4B2E2ECE0838007C5C44 /* CMPView.m in Sources */ = {isa = PBXBuildFile; fileRef = 99CC4B2D2ECE0838007C5C44 /* CMPView.m */; };
+ 		99CC4B2F2ECE0838007C5C44 /* CMPView.m in Sources */ = {isa = PBXBuildFile; fileRef = 99CC4B2D2ECE0838007C5C44 /* CMPView.m */; };
+ 		99CC4B302ECE0838007C5C44 /* CMPView.m in Sources */ = {isa = PBXBuildFile; fileRef = 99CC4B2D2ECE0838007C5C44 /* CMPView.m */; };
+@@ -145,6 +146,7 @@
+ 		997DFCFA2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CMPUIKitUtilsTestApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		997DFCFC2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMPUIKitUtilsTestApp.swift; sourceTree = "<group>"; };
+ 		99A83D592F2CC4FB00BB5698 /* CMPMetalLayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMPMetalLayerTests.swift; sourceTree = "<group>"; };
++		AB6E7F1012C940088146F703 /* CMPMetalDrawablesHandlerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMPMetalDrawablesHandlerTests.swift; sourceTree = "<group>"; };
+ 		99BE84D22C3467B100E43826 /* CMPUIKitUtilsTestApp.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = CMPUIKitUtilsTestApp.xctestplan; sourceTree = "<group>"; };
+ 		99CC4B282ECE04AC007C5C44 /* CMPComposeContainerLifecycleDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMPComposeContainerLifecycleDelegate.h; sourceTree = "<group>"; };
+ 		99CC4B2B2ECE07EA007C5C44 /* CMPComposeContainerLifecycleState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMPComposeContainerLifecycleState.h; sourceTree = "<group>"; };
+@@ -324,6 +326,7 @@
+ 			isa = PBXGroup;
+ 			children = (
+ 				99A83D592F2CC4FB00BB5698 /* CMPMetalLayerTests.swift */,
++				AB6E7F1012C940088146F703 /* CMPMetalDrawablesHandlerTests.swift */,
+ 				997DFCF02B18DBF2000B56B5 /* CMPUIKitUtilsTests-Bridging-Header.h */,
+ 				997DFCE52B18D99E000B56B5 /* CMPViewControllerTests.swift */,
+ 				99CC4B312ECE16C8007C5C44 /* CMPViewTests.swift */,
+@@ -563,6 +566,7 @@
+ 			buildActionMask = 2147483647;
+ 			files = (
+ 				99A83D5A2F2CC4FB00BB5698 /* CMPMetalLayerTests.swift in Sources */,
++				3CF879CBB81B46329F82E2CA /* CMPMetalDrawablesHandlerTests.swift in Sources */,
+ 				99CC4B2F2ECE0838007C5C44 /* CMPView.m in Sources */,
+ 				99CC4B322ECE16C8007C5C44 /* CMPViewTests.swift in Sources */,
+ 				9967254930010FBC0013BF47 /* CMPContainerView.m in Sources */,
+diff --git a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtilsTests/CMPMetalDrawablesHandlerTests.swift b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtilsTests/CMPMetalDrawablesHandlerTests.swift
+new file mode 100644
+index 00000000000..6993b261a25
+--- /dev/null
++++ b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtilsTests/CMPMetalDrawablesHandlerTests.swift
+@@ -0,0 +1,73 @@
++/*
++ * Copyright 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++import XCTest
++import Metal
++import QuartzCore
++
++final class CMPMetalDrawablesHandlerTests: XCTestCase {
++    private var layer: CAMetalLayer!
++    private var handler: CMPMetalDrawablesHandler!
++
++    override func setUpWithError() throws {
++        try super.setUpWithError()
++        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "Metal device required")
++        layer = CAMetalLayer()
++        layer.device = device
++        layer.pixelFormat = .bgra8Unorm
++        layer.framebufferOnly = false
++        layer.allowsNextDrawableTimeout = true
++        handler = CMPMetalDrawablesHandler(metalLayer: layer)
++    }
++
++    override func tearDownWithError() throws {
++        handler = nil
++        layer = nil
++        try super.tearDownWithError()
++    }
++
++    func testDrawableTextureDimensionsMatchDrawableSizeAcrossResizes() {
++        let sizes: [(CGFloat, CGFloat, CGFloat)] = [
++            (100, 150, 1.0),
++            (390, 844, 3.0),
++            (301, 503, 2.0),
++            (1206, 2622, 1.0),
++        ]
++
++        for (width, height, scale) in sizes {
++            layer.contentsScale = scale
++            layer.drawableSize = CGSize(width: width, height: height)
++
++            let drawable = handler.nextDrawable()
++
++            XCTAssertEqual(handler.drawableTextureWidth(drawable), UInt(width))
++            XCTAssertEqual(handler.drawableTextureHeight(drawable), UInt(height))
++            handler.releaseDrawable(drawable)
++        }
++    }
++
++    func testRepeatedAcquireAndReleaseDoesNotExhaustDrawablePool() {
++        layer.drawableSize = CGSize(width: 200, height: 300)
++
++        for _ in 0..<20 {
++            let drawable = handler.nextDrawable()
++
++            XCTAssertEqual(handler.drawableTextureWidth(drawable), 200)
++            XCTAssertEqual(handler.drawableTextureHeight(drawable), 300)
++            handler.releaseDrawable(drawable)
++        }
++    }
++}
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt
+index def79ac7327..a52392f864b 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt
+@@ -251,6 +251,7 @@ internal class ComposeContainer(
+         this.layoutInvalidationHandler = layoutInvalidationHandler
+ 
+         val metalView = MetalView(
++            needsInteropSync = { mediator?.needsInteropSync == true },
+             retrieveInteropTransaction = {
+                 mediator?.retrieveInteropTransaction() ?: InteropSyncTransaction.Empty
+             },
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt
+index cda5a8c52fc..6132ed5465e 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt
+@@ -61,6 +61,9 @@ internal class ComposeLayersViewController(
+     private var hasViewAppeared = false
+ 
+     val metalView: MetalViewHolder = MetalView(
++        needsInteropSync = {
++            removedLayersTransactions.isNotEmpty() || layers.any { it.needsInteropSync }
++        },
+         retrieveInteropTransaction = ::retrieveAndMergeInteropTransactions,
+         useSeparateRenderThreadWhenPossible = useSeparateRenderThreadWhenPossible,
+         draw = ::draw,
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt
+index d0fb1eb8646..c07c5790fc2 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt
+@@ -332,6 +332,7 @@ internal class ComposeSceneMediator(
+         }
+ 
+     val hasInteropViews: Boolean get() = interopContainer.hasInteropViews
++    val needsInteropSync: Boolean get() = hasInteropViews || interopContainer.hasPendingUpdates
+ 
+     /**
+      * Primary view to handle user input.
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt
+index a6ca9bcca5d..71f1a28dff1 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt
+@@ -198,6 +198,7 @@ internal class IosComposeSceneLayer(
+     val needsComposeSceneDraw: Boolean get() = mediator.needsComposeSceneDraw
+ 
+     val hasInteropViews: Boolean get() = mediator.hasInteropViews
++    val needsInteropSync: Boolean get() = mediator.needsInteropSync
+ 
+     fun prepareAndGetSizeTransitionAnimation(withProgress: suspend ((Float) -> Unit) -> Unit) =
+         mediator.prepareAndGetSizeTransitionAnimation(withProgress)
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt
+index 5993cce186f..c1c275b9d17 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt
+@@ -40,6 +40,7 @@ internal class IosInteropContainer(
+     private var transaction = InteropMutableTransaction(isInteropActive = false)
+ 
+     val hasInteropViews: Boolean get() = interopViews.isNotEmpty()
++    val hasPendingUpdates: Boolean get() = transaction.hasPendingActions
+     val hasPendingViewUpdatesOnly: Boolean get() = transaction.hasPendingViewUpdatesOnly
+ 
+     // TODO: Android reuses `owner.snapshotObserver`. We should probably do the same with RootNodeOwner.
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt
+index 6d83d28c6fd..9c2979548cb 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt
+@@ -144,6 +144,8 @@ internal class ComposeContainerView(
+             }) { isSceneInForeground ->
+                 if (!isSceneInForeground) {
+                     metalView.redrawer.awaitRenderingCompletion()
++                } else if (metalView.redrawer.needsRedraw) {
++                    setNeedsDisplay()
+                 }
+             }
+         }
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+new file mode 100644
+index 00000000000..40e1acbd966
+--- /dev/null
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+@@ -0,0 +1,593 @@
++/*
++ * Copyright 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package androidx.compose.ui.window
++
++import androidx.collection.IntIntPair
++import androidx.compose.ui.uikit.utils.CMPMetalDrawablesHandler
++import androidx.compose.ui.util.trace
++import androidx.compose.ui.viewinterop.InteropSyncTransaction
++import kotlin.math.roundToInt
++import kotlinx.atomicfu.atomic
++import kotlinx.cinterop.BetaInteropApi
++import kotlinx.cinterop.autoreleasepool
++import kotlinx.cinterop.objcPtr
++import kotlinx.cinterop.rawValue
++import kotlinx.cinterop.useContents
++import org.jetbrains.skia.BackendRenderTarget
++import org.jetbrains.skia.Canvas
++import org.jetbrains.skia.ColorSpace
++import org.jetbrains.skia.DirectContext
++import org.jetbrains.skia.Picture
++import org.jetbrains.skia.PictureRecorder
++import org.jetbrains.skia.PixelGeometry
++import org.jetbrains.skia.Surface
++import org.jetbrains.skia.SurfaceColorFormat
++import org.jetbrains.skia.SurfaceOrigin
++import org.jetbrains.skia.SurfaceProps
++import platform.Foundation.NSLock
++import platform.Foundation.NSThread
++import platform.Metal.MTLCommandQueueProtocol
++import platform.Metal.MTLDeviceProtocol
++import platform.QuartzCore.CAMetalLayer
++import platform.darwin.DISPATCH_TIME_NOW
++import platform.darwin.NSEC_PER_MSEC
++import platform.darwin.NSEC_PER_SEC
++import platform.darwin.dispatch_after
++import platform.darwin.dispatch_assert_queue
++import platform.darwin.dispatch_async
++import platform.darwin.dispatch_get_main_queue
++import platform.darwin.dispatch_group_create
++import platform.darwin.dispatch_group_enter
++import platform.darwin.dispatch_group_leave
++import platform.darwin.dispatch_group_wait
++import platform.darwin.dispatch_queue_attr_make_with_qos_class
++import platform.darwin.dispatch_queue_create
++import platform.darwin.dispatch_sync
++import platform.darwin.dispatch_time
++import platform.posix.QOS_CLASS_USER_INTERACTIVE
++
++internal class HybridMetalRedrawer(
++    private val metalLayer: CAMetalLayer,
++    private var retrieveInteropTransaction: () -> InteropSyncTransaction,
++    private var needsInteropSync: () -> Boolean,
++    private var draw: (Canvas) -> Unit,
++) : MetalRedrawer {
++    private val metalDrawablesHandler = CMPMetalDrawablesHandler(metalLayer)
++
++    @Suppress("USELESS_CAST")
++    private val device = metalLayer.device as MTLDeviceProtocol?
++        ?: throw IllegalStateException("CAMetalLayer.device can not be null")
++    private val queue = getCachedCommandQueue(device)
++    private var context: DirectContext? = null
++    private val pictureRecorder = PictureRecorder()
++    private val inflightCommandBuffersGroup = dispatch_group_create()
++
++    private val renderingQueue =
++        dispatch_queue_create(
++            label = "HybridRenderingDispatchQueue",
++            attr = dispatch_queue_attr_make_with_qos_class(null, QOS_CLASS_USER_INTERACTIVE, 0)
++        )
++
++    private var isDrawRecursiveCall = false
++    private var isDisposed = false
++    private var currentPresentsWithTransaction = false
++    private var latestRequestedFrameId = 0
++    private var retryCount = 0
++    override var needsRedraw = false
++        private set
++
++    private val highestResolvedFrameId = atomic(0)
++    private val sizeGeneration = atomic(0)
++    private val isAttachedToWindow = atomic(false)
++    private val isDisposedAtomic = atomic(false)
++    private val isBarrierActive = atomic(false)
++
++    override var isForcedToPresentWithTransactionEveryFrame: Boolean = false
++
++    override val hasInvalidations: Boolean
++        get() = highestResolvedFrameId.value < latestRequestedFrameId
++
++    var canBeOpaque: Boolean = true
++        set(value) {
++            field = value
++            updateLayerOpacity()
++        }
++
++    private var isInteropActive: Boolean = false
++        set(value) {
++            if (field != value) {
++                field = value
++                updateLayerOpacity()
++            }
++        }
++
++    private fun updateLayerOpacity() {
++        metalLayer.setOpaque(!isInteropActive && canBeOpaque)
++    }
++
++    init {
++        updateLayerOpacity()
++    }
++
++    private fun getOrCreateContext(): DirectContext {
++        return context ?: DirectContext.makeMetal(device.objcPtr(), queue.objcPtr()).also {
++            context = it
++        }
++    }
++
++    private fun resolveFrame(frameId: Int) {
++        while (true) {
++            val current = highestResolvedFrameId.value
++            if (frameId <= current) return
++            if (highestResolvedFrameId.compareAndSet(current, frameId)) return
++        }
++    }
++
++    private fun retryFrame(frameId: Int) {
++        // A newer draw supersedes this frame. Bound retries when Metal stays unavailable.
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 32 * NSEC_PER_MSEC.toLong()), dispatch_get_main_queue()) {
++            if (frameId != latestRequestedFrameId || frameId <= highestResolvedFrameId.value) {
++                return@dispatch_after
++            }
++            needsRedraw = true
++            val container = metalLayer.superlayer
++            if (!isAttachedToWindow.value || container == null || retryCount >= 3) {
++                retryCount = 0
++                resolveFrame(frameId)
++                return@dispatch_after
++            }
++            retryCount++
++            container.setNeedsDisplay()
++        }
++    }
++
++    fun setAttachedToWindow(attached: Boolean) {
++        check(NSThread.isMainThread) { "HybridMetalRedrawer.setAttachedToWindow() must be called on main thread" }
++        isAttachedToWindow.value = attached
++    }
++
++    fun onDrawableSizeChanging() {
++        check(NSThread.isMainThread) { "HybridMetalRedrawer.onDrawableSizeChanging() must be called on main thread" }
++        sizeGeneration.incrementAndGet()
++    }
++
++    private fun awaitRenderingQueueTasksCompletion() {
++        check(NSThread.isMainThread) { "HybridMetalRedrawer.awaitRenderingQueueTasksCompletion() must be called on main thread" }
++
++        submitNextFrameForRenderLoop(null)
++        isBarrierActive.value = true
++        try {
++            dispatch_sync(renderingQueue) {}
++        } finally {
++            isBarrierActive.value = false
++        }
++        resolveFrame(latestRequestedFrameId)
++    }
++
++    private fun waitForInflightCommandBuffers() {
++        dispatch_group_wait(
++            inflightCommandBuffersGroup,
++            dispatch_time(DISPATCH_TIME_NOW, 1L * NSEC_PER_SEC.toLong())
++        )
++    }
++
++    override fun awaitRenderingCompletion() {
++        if (hasInvalidations) {
++            needsRedraw = true
++            retryCount = 0
++        }
++        awaitRenderingQueueTasksCompletion()
++        waitForInflightCommandBuffers()
++    }
++
++    fun onDetachedTimeout() {
++        check(NSThread.isMainThread) { "HybridMetalRedrawer.onDetachedTimeout() must be called on main thread" }
++        if (isDisposed) return
++        awaitRenderingQueueTasksCompletion()
++        waitForInflightCommandBuffers()
++        context?.let { ctx ->
++            val prev = ctx.resourceCacheLimit
++            ctx.resourceCacheLimit = 0L
++            ctx.resourceCacheLimit = prev
++        }
++    }
++
++    fun releaseRenderingResources() {
++        check(NSThread.isMainThread) { "HybridMetalRedrawer.releaseRenderingResources() must be called on main thread" }
++        if (isDisposed) return
++        awaitRenderingQueueTasksCompletion()
++        waitForInflightCommandBuffers()
++        context?.close()
++        context = null
++    }
++
++    override fun dispose() {
++        check(!isDisposed) { "MetalRedrawer.dispose() was called more than once" }
++        isDisposed = true
++        isDisposedAtomic.value = true
++
++        retrieveInteropTransaction = { InteropSyncTransaction.Empty }
++        needsInteropSync = { false }
++        draw = { _ -> }
++
++        awaitRenderingQueueTasksCompletion()
++        waitForInflightCommandBuffers()
++
++        pictureRecorder.close()
++        context?.close()
++        context = null
++        releaseCachedCommandQueue(queue)
++    }
++
++    @OptIn(BetaInteropApi::class)
++    override fun render(waitUntilCompletion: Boolean) =
++        trace("HybridMetalRedrawer:draw") {
++            check(NSThread.isMainThread) { "MetalRedrawer.draw() must be called on main thread" }
++            if (isDisposed) return@trace
++            check(!isDrawRecursiveCall) {
++                "Attempt to call MetalRedrawer.draw() recursively which may lead to the PictureRecorder corruption."
++            }
++
++            isDrawRecursiveCall = true
++
++            try {
++                val (width, height) = metalLayer.drawableSize.useContents {
++                    IntIntPair(width.roundToInt(), height.roundToInt())
++                }
++
++                if (width <= 0 || height <= 0) {
++                    return@trace
++                }
++
++                val picture = trace("MetalRedrawer:draw:pictureRecording") {
++                    pictureRecorder.beginRecording(
++                        left = 0f,
++                        top = 0f,
++                        right = width.toFloat(),
++                        bottom = height.toFloat(),
++                    ).also { canvas ->
++                        draw(canvas)
++                    }
++
++                    pictureRecorder.finishRecordingAsPicture()
++                }
++
++                if (!needsRedraw) retryCount = 0
++                needsRedraw = false
++
++                val hasInterop = needsInteropSync()
++                val useTransactedPath =
++                    waitUntilCompletion ||
++                        isForcedToPresentWithTransactionEveryFrame ||
++                        isInteropActive ||
++                        hasInterop
++
++                if (!useTransactedPath) {
++                    if (currentPresentsWithTransaction) {
++                        metalLayer.presentsWithTransaction = false
++                        currentPresentsWithTransaction = false
++                    }
++
++                    val frameId = ++latestRequestedFrameId
++                    val frame = AsyncFrame(
++                        picture = picture,
++                        width = width,
++                        height = height,
++                        sizeGeneration = sizeGeneration.value,
++                        frameId = frameId,
++                    )
++
++                    if (submitNextFrameForRenderLoop(frame)) {
++                        dispatch_async(renderingQueue) {
++                            startRenderLoop()
++                        }
++                    }
++                } else {
++                    if (!currentPresentsWithTransaction) {
++                        awaitRenderingQueueTasksCompletion()
++                        waitForInflightCommandBuffers()
++                        metalLayer.presentsWithTransaction = true
++                        currentPresentsWithTransaction = true
++                    }
++
++                    if (hasInterop) isInteropActive = true
++                    val frameId = ++latestRequestedFrameId
++                    renderTransactedOnMainThread(
++                        picture = picture,
++                        waitUntilCompletion = waitUntilCompletion,
++                        frameId = frameId,
++                    )
++                }
++            } finally {
++                isDrawRecursiveCall = false
++            }
++        }
++
++    override fun performTransaction(transaction: InteropSyncTransaction) {
++        check(NSThread.isMainThread) {
++            "HybridMetalRedrawer.performTransaction() must be called on main thread"
++        }
++        transaction.performTransaction()
++    }
++
++    @OptIn(BetaInteropApi::class)
++    private fun renderTransactedOnMainThread(
++        picture: Picture,
++        waitUntilCompletion: Boolean,
++        frameId: Int,
++    ) {
++        autoreleasepool {
++            var pictureClosed = false
++            var presented = false
++            try {
++                val drawable = trace("MetalRedrawer:draw:nextDrawable") {
++                    metalDrawablesHandler.nextDrawable()
++                } ?: return@autoreleasepool
++
++                val texW = metalDrawablesHandler.drawableTextureWidth(drawable).toInt()
++                val texH = metalDrawablesHandler.drawableTextureHeight(drawable).toInt()
++
++                val renderTarget = BackendRenderTarget.makeMetal(
++                    width = texW,
++                    height = texH,
++                    texturePtr = metalDrawablesHandler.drawableTexture(drawable).rawValue,
++                )
++                val surface = Surface.makeFromBackendRenderTarget(
++                    getOrCreateContext(),
++                    renderTarget,
++                    SurfaceOrigin.TOP_LEFT,
++                    SurfaceColorFormat.BGRA_8888,
++                    ColorSpace.sRGB,
++                    SurfaceProps(pixelGeometry = PixelGeometry.UNKNOWN),
++                )
++                if (surface == null) {
++                    renderTarget.close()
++                    metalDrawablesHandler.releaseDrawable(drawable)
++                    return@autoreleasepool
++                }
++
++                trace("MetalRedrawer:draw:encodeAndPresent") {
++                    surface.canvas.drawPicture(picture)
++                    picture.close()
++                    pictureClosed = true
++                    surface.flushAndSubmit()
++                    surface.close()
++                    renderTarget.close()
++
++                    val commandBuffer = queue.commandBuffer()
++                    if (commandBuffer == null) {
++                        metalDrawablesHandler.releaseDrawable(drawable)
++                        return@trace
++                    }
++                    commandBuffer.label = "Present"
++
++                    dispatch_group_enter(inflightCommandBuffersGroup)
++                    commandBuffer.addScheduledHandler {
++                        dispatch_group_leave(inflightCommandBuffersGroup)
++                    }
++                    commandBuffer.commit()
++
++                    trace("MetalRedrawer:draw:waitTransaction") {
++                        commandBuffer.waitUntilScheduled()
++                    }
++                    metalDrawablesHandler.presentDrawable(drawable)
++                    presented = true
++
++                    // Leave UIKit changes with their owner until the matching frame can be presented.
++                    val transaction = retrieveInteropTransaction()
++                    transaction.performTransaction()
++                    if (!transaction.isInteropActive) {
++                        isInteropActive = false
++                    }
++
++                    if (waitUntilCompletion) {
++                        trace("MetalRedrawer:draw:waitUntilCompleted") {
++                            commandBuffer.waitUntilCompleted()
++                        }
++                    }
++                }
++            } finally {
++                if (!pictureClosed) {
++                    picture.close()
++                }
++                if (presented) resolveFrame(frameId) else retryFrame(frameId)
++            }
++        }
++    }
++
++    private class AsyncFrame(
++        val picture: Picture,
++        val width: Int,
++        val height: Int,
++        val sizeGeneration: Int,
++        val frameId: Int,
++    ) {
++        private var disposed = false
++
++        fun dispose() {
++            if (!disposed) {
++                disposed = true
++                picture.close()
++            }
++        }
++    }
++
++    private var nextFrameForRenderLoop: AsyncFrame? = null
++    private var isRenderLoopActive: Boolean = false
++    private val nextFrameLock = NSLock()
++
++    private fun getNextFrameForRenderLoop(): AsyncFrame? {
++        dispatch_assert_queue(renderingQueue)
++
++        var frame: AsyncFrame? = null
++        nextFrameLock.doLocked {
++            frame = nextFrameForRenderLoop
++            if (nextFrameForRenderLoop != null) {
++                nextFrameForRenderLoop = null
++                isRenderLoopActive = true
++            } else {
++                isRenderLoopActive = false
++            }
++        }
++        return frame
++    }
++
++    private fun submitNextFrameForRenderLoop(frame: AsyncFrame?): Boolean {
++        check(NSThread.isMainThread)
++
++        var isDrawing = false
++        nextFrameLock.doLocked {
++            val hasScheduledFrame = nextFrameForRenderLoop != null
++            nextFrameForRenderLoop?.dispose()
++            nextFrameForRenderLoop = frame
++            isDrawing = isRenderLoopActive || hasScheduledFrame
++        }
++        return !isDrawing
++    }
++
++    @OptIn(BetaInteropApi::class)
++    private fun startRenderLoop() {
++        dispatch_assert_queue(renderingQueue)
++
++        var frame = getNextFrameForRenderLoop()
++        while (frame != null) {
++            autoreleasepool {
++                renderAndPresentAsync(frame)
++            }
++            frame = getNextFrameForRenderLoop()
++        }
++    }
++
++    private fun renderAndPresentAsync(frame: AsyncFrame) {
++        try {
++            if (
++                isDisposedAtomic.value ||
++                isBarrierActive.value ||
++                !isAttachedToWindow.value ||
++                frame.sizeGeneration != sizeGeneration.value
++            ) {
++                return resolveFrame(frame.frameId)
++            }
++
++            val drawable = trace("MetalRedrawer:draw:nextDrawable") {
++                metalDrawablesHandler.nextDrawable()
++            } ?: return retryFrame(frame.frameId)
++
++            val texW = metalDrawablesHandler.drawableTextureWidth(drawable).toInt()
++            val texH = metalDrawablesHandler.drawableTextureHeight(drawable).toInt()
++            if (
++                isDisposedAtomic.value ||
++                isBarrierActive.value ||
++                !isAttachedToWindow.value ||
++                frame.sizeGeneration != sizeGeneration.value
++            ) {
++                metalDrawablesHandler.releaseDrawable(drawable)
++                return resolveFrame(frame.frameId)
++            }
++            if (texW != frame.width || texH != frame.height) {
++                metalDrawablesHandler.releaseDrawable(drawable)
++                return retryFrame(frame.frameId)
++            }
++
++            val renderTarget = BackendRenderTarget.makeMetal(
++                width = texW,
++                height = texH,
++                texturePtr = metalDrawablesHandler.drawableTexture(drawable).rawValue,
++            )
++            val surface = Surface.makeFromBackendRenderTarget(
++                getOrCreateContext(),
++                renderTarget,
++                SurfaceOrigin.TOP_LEFT,
++                SurfaceColorFormat.BGRA_8888,
++                ColorSpace.sRGB,
++                SurfaceProps(pixelGeometry = PixelGeometry.UNKNOWN),
++            )
++            if (surface == null) {
++                renderTarget.close()
++                metalDrawablesHandler.releaseDrawable(drawable)
++                return retryFrame(frame.frameId)
++            }
++
++            surface.canvas.drawPicture(frame.picture)
++            frame.dispose()
++            surface.flushAndSubmit()
++            surface.close()
++            renderTarget.close()
++
++            val commandBuffer = queue.commandBuffer()
++            if (commandBuffer == null) {
++                metalDrawablesHandler.releaseDrawable(drawable)
++                return retryFrame(frame.frameId)
++            }
++            commandBuffer.label = "Present"
++            metalDrawablesHandler.scheduleDrawablePresentation(drawable, commandBuffer)
++
++            val frameId = frame.frameId
++            dispatch_group_enter(inflightCommandBuffersGroup)
++            commandBuffer.addScheduledHandler {
++                resolveFrame(frameId)
++                dispatch_group_leave(inflightCommandBuffersGroup)
++            }
++            commandBuffer.commit()
++        } finally {
++            frame.dispose()
++        }
++    }
++
++    private companion object {
++        private class CachedCommandQueue(
++            val queue: MTLCommandQueueProtocol,
++            var refCount: Int = 1,
++        )
++
++        private var cachedCommandQueue: CachedCommandQueue? = null
++
++        private fun getCachedCommandQueue(device: MTLDeviceProtocol): MTLCommandQueueProtocol {
++            check(NSThread.isMainThread) { "getCachedCommandQueue() must be called on main thread" }
++            val cached = cachedCommandQueue
++            return if (cached != null) {
++                cached.refCount++
++                cached.queue
++            } else {
++                val queue = device.newCommandQueue()
++                    ?: throw IllegalStateException("MTLDevice.newCommandQueue() returned null")
++                cachedCommandQueue = CachedCommandQueue(queue)
++                queue
++            }
++        }
++
++        private fun releaseCachedCommandQueue(queue: MTLCommandQueueProtocol) {
++            check(NSThread.isMainThread) { "releaseCachedCommandQueue() must be called on main thread" }
++            val cached = cachedCommandQueue ?: return
++            if (cached.queue == queue) {
++                cached.refCount--
++                if (cached.refCount == 0) {
++                    cachedCommandQueue = null
++                }
++            }
++        }
++    }
++}
++
++private inline fun <T> NSLock.doLocked(block: () -> T): T {
++    lock()
++    try {
++        return block()
++    } finally {
++        unlock()
++    }
++}
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalView.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalView.ios.kt
+new file mode 100644
+index 00000000000..c7ab5f59414
+--- /dev/null
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalView.ios.kt
+@@ -0,0 +1,226 @@
++/*
++ * Copyright 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package androidx.compose.ui.window
++
++import androidx.collection.IntIntPair
++import androidx.compose.ui.viewinterop.InteropSyncTransaction
++import kotlin.math.roundToInt
++import kotlin.time.Duration.Companion.milliseconds
++import kotlinx.cinterop.BetaInteropApi
++import kotlinx.cinterop.CValue
++import kotlinx.cinterop.ObjCClass
++import kotlinx.cinterop.readValue
++import kotlinx.cinterop.useContents
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.MainScope
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
++import org.jetbrains.skia.Canvas
++import org.jetbrains.skia.Color
++import platform.CoreGraphics.CGRect
++import platform.CoreGraphics.CGRectIsEmpty
++import platform.CoreGraphics.CGRectZero
++import platform.CoreGraphics.CGSizeMake
++import platform.Foundation.NSNotificationCenter
++import platform.Foundation.NSOperationQueue
++import platform.Metal.MTLCreateSystemDefaultDevice
++import platform.Metal.MTLDeviceProtocol
++import platform.Metal.MTLPixelFormatBGRA8Unorm
++import platform.QuartzCore.CAMetalLayer
++import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
++import platform.UIKit.UIColor
++import platform.UIKit.UITraitCollection
++import platform.UIKit.UIUserInterfaceStyle
++import platform.UIKit.UIView
++import platform.UIKit.UIViewMeta
++
++internal class HybridMetalView(
++    retrieveInteropTransaction: () -> InteropSyncTransaction,
++    needsInteropSync: () -> Boolean,
++    draw: (Canvas) -> Unit,
++) : UIView(frame = CGRectZero.readValue()) {
++    companion object : UIViewMeta() {
++        @OptIn(BetaInteropApi::class)
++        override fun layerClass(): ObjCClass = CAMetalLayer
++    }
++
++    private val device: MTLDeviceProtocol =
++        MTLCreateSystemDefaultDevice()
++            ?: throw IllegalStateException("Metal is not supported on this system")
++
++    private val metalLayer: CAMetalLayer get() = layer as CAMetalLayer
++    private var canvasBackground: Int = Color.TRANSPARENT
++
++    init {
++        userInteractionEnabled = false
++
++        metalLayer.also {
++            @Suppress("USELESS_CAST")
++            it.device = device as objcnames.protocols.MTLDeviceProtocol?
++
++            it.pixelFormat = MTLPixelFormatBGRA8Unorm
++            it.backgroundColor = UIColor.clearColor.CGColor
++            it.framebufferOnly = false
++            it.presentsWithTransaction = false
++            it.allowsNextDrawableTimeout = true
++            it.contentsScale = this.contentScaleFactor
++        }
++    }
++
++    val holder: MetalViewHolder get() = HybridMetalViewHolder(this)
++
++    val redrawer = HybridMetalRedrawer(
++        metalLayer,
++        retrieveInteropTransaction,
++        needsInteropSync,
++    ) { canvas ->
++        canvas.clear(canvasBackground)
++        draw(canvas)
++    }
++
++    var canBeOpaque: Boolean
++        get() = redrawer.canBeOpaque
++        set(value) {
++            redrawer.canBeOpaque = value
++            updateCanvasBackgroundColor()
++        }
++
++    private var memoryWarningObserver: Any? = null
++
++    init {
++        memoryWarningObserver = NSNotificationCenter.defaultCenter.addObserverForName(
++            name = UIApplicationDidReceiveMemoryWarningNotification,
++            `object` = null,
++            queue = NSOperationQueue.mainQueue,
++        ) { _ ->
++            if (window == null) {
++                redrawer.releaseRenderingResources()
++            }
++        }
++
++        updateCanvasBackgroundColor()
++    }
++
++    override fun traitCollectionDidChange(previousTraitCollection: UITraitCollection?) {
++        super.traitCollectionDidChange(previousTraitCollection)
++        updateCanvasBackgroundColor()
++    }
++
++    private fun updateCanvasBackgroundColor() {
++        canvasBackground = if (redrawer.canBeOpaque) {
++            when (traitCollection.userInterfaceStyle) {
++                UIUserInterfaceStyle.UIUserInterfaceStyleDark -> Color.BLACK
++                UIUserInterfaceStyle.UIUserInterfaceStyleLight -> Color.WHITE
++                else -> Color.TRANSPARENT
++            }
++        } else {
++            Color.TRANSPARENT
++        }
++    }
++
++    fun dispose() {
++        memoryWarningObserver?.let {
++            NSNotificationCenter.defaultCenter.removeObserver(it)
++            memoryWarningObserver = null
++        }
++        cancelPendingDrawableDrain()
++        redrawer.dispose()
++    }
++
++    private var drainJob: Job? = null
++
++    private fun scheduleDrawableDrain() {
++        drainJob?.cancel()
++        drainJob = MainScope().launch {
++            delay(500.milliseconds)
++            if (window == null) {
++                redrawer.onDetachedTimeout()
++            }
++        }
++    }
++
++    private fun cancelPendingDrawableDrain() {
++        drainJob?.cancel()
++        drainJob = null
++    }
++
++    override fun didMoveToWindow() {
++        super.didMoveToWindow()
++
++        if (window == null) {
++            redrawer.setAttachedToWindow(false)
++            scheduleDrawableDrain()
++            return
++        }
++
++        cancelPendingDrawableDrain()
++        redrawer.setAttachedToWindow(true)
++
++        val screen = window?.screen ?: return
++
++        contentScaleFactor = screen.scale
++        metalLayer.contentsScale = screen.scale
++        updateMetalLayerSize()
++    }
++
++    override fun layoutSubviews() {
++        super.layoutSubviews()
++
++        updateMetalLayerSize()
++    }
++
++    override fun setFrame(frame: CValue<CGRect>) {
++        super.setFrame(frame)
++
++        updateMetalLayerSize()
++    }
++
++    private fun updateMetalLayerSize() {
++        if (CGRectIsEmpty(bounds)) {
++            return
++        }
++
++        val (widthPx, heightPx) = bounds.useContents {
++            IntIntPair(
++                (size.width * contentScaleFactor).roundToInt(),
++                (size.height * contentScaleFactor).roundToInt(),
++            )
++        }
++        if (widthPx <= 0 || heightPx <= 0) {
++            return
++        }
++
++        val (currentW, currentH) = metalLayer.drawableSize.useContents {
++            IntIntPair(width.roundToInt(), height.roundToInt())
++        }
++        if (currentW != widthPx || currentH != heightPx) {
++            redrawer.onDrawableSizeChanging()
++            metalLayer.drawableSize = CGSizeMake(widthPx.toDouble(), heightPx.toDouble())
++        }
++    }
++
++    override fun canBecomeFirstResponder() = false
++}
++
++private class HybridMetalViewHolder(
++    private val metalView: HybridMetalView
++) : MetalViewHolder {
++    override val view: UIView get() = metalView
++    override val redrawer: MetalRedrawer get() = metalView.redrawer
++    override var canBeOpaque: Boolean by metalView::canBeOpaque
++    override fun dispose() = metalView.dispose()
++}
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt
+index d7b68d0e9aa..2c904714b0f 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt
+@@ -36,6 +36,7 @@ internal sealed interface MetalRedrawer {
+     fun awaitRenderingCompletion()
+     fun dispose()
+     val hasInvalidations: Boolean
++    val needsRedraw: Boolean get() = false
+ }
+ 
+ internal inline fun MetalRedrawer.onDraw(
+@@ -43,7 +44,7 @@ internal inline fun MetalRedrawer.onDraw(
+     needsDraw: Boolean,
+     retrievePendingViewUpdatesInteropTransaction: () -> InteropSyncTransaction,
+ ) {
+-    if (needsDraw || needsSynchronousDraw) {
++    if (needsDraw || needsSynchronousDraw || needsRedraw) {
+         render(waitUntilCompletion = needsSynchronousDraw)
+     } else {
+         performTransaction(retrievePendingViewUpdatesInteropTransaction())
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt
+index c130584c823..71dfafc871b 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt
+@@ -25,6 +25,7 @@ import org.jetbrains.skia.Color
+ import platform.CoreGraphics.CGRectIsEmpty
+ import platform.CoreGraphics.CGRectZero
+ import platform.CoreGraphics.CGSizeMake
++import platform.Foundation.NSProcessInfo
+ import platform.Metal.MTLCreateSystemDefaultDevice
+ import platform.Metal.MTLDeviceProtocol
+ import platform.Metal.MTLPixelFormatBGRA8Unorm
+@@ -47,13 +48,19 @@ internal sealed interface MetalViewHolder {
+ }
+ 
+ internal fun MetalView(
++    needsInteropSync: () -> Boolean,
+     retrieveInteropTransaction: () -> InteropSyncTransaction,
+     useSeparateRenderThreadWhenPossible: Boolean,
+     draw: (Canvas) -> Unit,
+-): MetalViewHolder = if (useSeparateRenderThreadWhenPossible) {
+-    SurfaceMetalView(retrieveInteropTransaction, draw).holder
+-} else {
+-    LegacyMetalView(retrieveInteropTransaction, draw).holder
++): MetalViewHolder = when (NSProcessInfo.processInfo.environment["CMP_METAL_MODE"]?.toString()) {
++    "surface" -> SurfaceMetalView(retrieveInteropTransaction, draw).holder
++    "legacy" -> LegacyMetalView(retrieveInteropTransaction, draw).holder
++    "hybrid" -> HybridMetalView(retrieveInteropTransaction, needsInteropSync, draw).holder
++    else -> if (useSeparateRenderThreadWhenPossible) {
++        SurfaceMetalView(retrieveInteropTransaction, draw).holder
++    } else {
++        LegacyMetalView(retrieveInteropTransaction, draw).holder
++    }
+ }
+ 
+ // https://youtrack.jetbrains.com/issue/CMP-9722
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalRedrawerStressTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalRedrawerStressTest.kt
+new file mode 100644
+index 00000000000..4190848df35
+--- /dev/null
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalRedrawerStressTest.kt
+@@ -0,0 +1,468 @@
++/*
++ * Copyright 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package androidx.compose.ui.window
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.offset
++import androidx.compose.foundation.layout.size
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.withFrameNanos
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.test.captureScreenshot
++import androidx.compose.ui.test.runUIKitInstrumentedTest
++import androidx.compose.ui.test.utils.forEachSampledPixel
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.viewinterop.UIKitView
++import kotlin.math.abs
++import kotlin.math.roundToInt
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertNotNull
++import kotlin.test.assertNull
++import kotlin.test.assertTrue
++import kotlinx.cinterop.ExperimentalForeignApi
++import kotlinx.cinterop.useContents
++import platform.CoreGraphics.CGRectMake
++import platform.Foundation.NSProcessInfo
++import platform.QuartzCore.CACurrentMediaTime
++import platform.QuartzCore.CAMetalLayer
++import platform.UIKit.UIColor
++import platform.UIKit.UINavigationController
++import platform.UIKit.UIView
++import platform.UIKit.UIViewController
++import platform.UIKit.addChildViewController
++import platform.UIKit.didMoveToParentViewController
++
++@OptIn(ExperimentalForeignApi::class)
++class HybridMetalRedrawerStressTest {
++    private val isHybridMode: Boolean
++        get() = NSProcessInfo.processInfo.environment["CMP_METAL_MODE"]?.toString() == "hybrid"
++
++    // S1: CMP-11097 push deadlock — continuously animating Compose screen pushed/popped 10x
++    // inside UINavigationController (triggers v1.13.0 didMoveToWindow -> setNeedsSynchronousDraw).
++    @Test
++    fun testNavigationPushDuringContinuousAnimationDoesNotStall() = runUIKitInstrumentedTest {
++        var animate by mutableStateOf(false)
++        var frameTick by mutableIntStateOf(0)
++
++        lateinit var navigationController: UINavigationController
++        setupWindow {
++            val composeVc = createViewControllerHostingCompose {
++                LaunchedEffect(animate) {
++                    while (animate) {
++                        withFrameNanos {
++                            frameTick++
++                        }
++                    }
++                }
++                Box(
++                    Modifier
++                        .fillMaxSize()
++                        .drawBehind {
++                            val t = frameTick % 60
++                            drawRect(if (t % 2 == 0) Color.Red else Color.Blue)
++                            // Non-trivial encoding load to keep renderingQueue busy during push.
++                            repeat(120) { i ->
++                                val x = ((i * 19 + t * 5) % size.width.toInt().coerceAtLeast(1)).toFloat()
++                                val y = ((i * 29 + t * 3) % size.height.toInt().coerceAtLeast(1)).toFloat()
++                                drawRect(
++                                    color = Color.White.copy(alpha = 0.2f),
++                                    topLeft = Offset(x, y),
++                                    size = Size(24f, 24f),
++                                )
++                            }
++                        }
++                )
++            }
++            UINavigationController(rootViewController = composeVc).also {
++                navigationController = it
++            }
++        }
++
++        animate = true
++        waitUntil("Initial animation frames drawn") { frameTick >= 5 }
++
++        var maxStallMs = 0.0
++        repeat(10) { i ->
++            val pushedVc = UIViewController().apply {
++                view.backgroundColor = UIColor.whiteColor
++            }
++            val t0 = CACurrentMediaTime()
++            navigationController.pushViewController(pushedVc, animated = (i % 2 == 0))
++            val pushMs = (CACurrentMediaTime() - t0) * 1000.0
++            if (pushMs > maxStallMs) maxStallMs = pushMs
++
++            delay(40)
++
++            val t1 = CACurrentMediaTime()
++            navigationController.popViewControllerAnimated(animated = (i % 2 == 0))
++            val popMs = (CACurrentMediaTime() - t1) * 1000.0
++            if (popMs > maxStallMs) maxStallMs = popMs
++
++            delay(40)
++        }
++
++        animate = false
++        waitForIdle(timeoutMillis = 5_000)
++
++        assertTrue(
++            maxStallMs < 200.0,
++            "Main thread stalled for ${maxStallMs}ms during UINavigationController push/pop (CMP-11097 threshold: 200ms)"
++        )
++    }
++
++    // S2: UIKitView full lifecycle — mount -> animate Compose -> move UIKitView -> idle update -> unmount -> restore fast path.
++    @Test
++    fun testUIKitViewLifecycleAndFastPathRestoration() = runUIKitInstrumentedTest {
++        var showInterop by mutableStateOf(false)
++        var composeColor by mutableStateOf(Color.Red)
++        var interopBgColor by mutableStateOf(UIColor.greenColor)
++        var interopOffsetDp by mutableIntStateOf(0)
++        val interopView = UIView()
++
++        setContent {
++            Box(Modifier.fillMaxSize().background(composeColor)) {
++                if (showInterop) {
++                    UIKitView(
++                        factory = { interopView },
++                        modifier = Modifier
++                            .offset(y = interopOffsetDp.dp)
++                            .size(160.dp),
++                        update = { view ->
++                            view.backgroundColor = interopBgColor
++                        },
++                    )
++                }
++            }
++        }
++
++        // Trigger one async Compose-only frame so deferred YES -> NO clears presentsWithTransaction.
++        composeColor = Color.Yellow
++        waitForIdle()
++
++        val hybridView = viewController.view.findHybridMetalView()
++        if (isHybridMode) {
++            assertNotNull(hybridView, "Expected HybridMetalView when CMP_METAL_MODE=hybrid")
++            val layer = hybridView.layer as CAMetalLayer
++            assertFalse(layer.presentsWithTransaction, "Compose-only fast path must have presentsWithTransaction = false")
++            assertTrue(layer.isOpaque(), "Compose-only fast path must have opaque = true")
++        }
++
++        // Mount UIKitView.
++        showInterop = true
++        waitUntil("UIKitView mounted with green background") {
++            interopView.window != null && interopView.backgroundColor == UIColor.greenColor
++        }
++        waitForIdle()
++
++        if (isHybridMode) {
++            val layer = assertNotNull(hybridView).layer as CAMetalLayer
++            assertTrue(layer.presentsWithTransaction, "Active interop must hold presentsWithTransaction = true")
++            assertFalse(layer.isOpaque(), "Active interop must set opaque = false")
++        }
++
++        // Animate Compose over static UIKitView.
++        composeColor = Color.Magenta
++        waitForIdle()
++        composeColor = Color.Red
++        waitForIdle()
++
++        // Idle UIKitView.update without Compose draw (CMP-10604).
++        interopBgColor = UIColor.blueColor
++        waitUntil("Idle UIKitView.update applied") {
++            interopView.backgroundColor == UIColor.blueColor
++        }
++        waitForIdle()
++
++        // Move UIKitView across frames.
++        for (offset in listOf(20, 40, 60, 80)) {
++            interopOffsetDp = offset
++            delay(16)
++        }
++        waitForIdle()
++
++        // Verify screenshot sees blue interop pixels.
++        var sawBlue = false
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 120) { _, _, c ->
++            if (c.blue > 0.8f && c.red < 0.2f && c.green < 0.2f) sawBlue = true
++        }
++        assertTrue(sawBlue, "Expected blue UIKitView pixels on screen")
++
++        // Unmount UIKitView (CMP-9850 / CMP-9885).
++        // IosInteropViewHolder.removeInteropView detaches the wrapping group from the container,
++        // so interopView.window becomes null.
++        showInterop = false
++        composeColor = Color.Green
++        waitUntil("UIKitView detached from window") {
++            interopView.window == null
++        }
++        waitForIdle()
++
++        // Follow-up async Compose-only frame (CA Commit N+1) should restore presentsWithTransaction = false & opaque = true.
++        composeColor = Color.Cyan
++        waitForIdle()
++
++        if (isHybridMode) {
++            val layer = assertNotNull(hybridView).layer as CAMetalLayer
++            assertFalse(layer.presentsWithTransaction, "Post-interop async frame must restore presentsWithTransaction = false")
++            assertTrue(layer.isOpaque(), "Post-interop fast path must restore opaque = true")
++        }
++
++        assertNull(interopView.window, "Unmounted UIKitView must remain detached from window")
++        var cyanSamples = 0
++        var totalSamples = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++            totalSamples++
++            if (c.green > 0.8f && c.blue > 0.8f && c.red < 0.2f) cyanSamples++
++        }
++        assertTrue(
++            totalSamples > 0 && cyanSamples * 10 >= totalSamples * 8,
++            "Expected settled Cyan screen, got $cyanSamples/$totalSamples"
++        )
++    }
++
++    // S3: Rapid live resize + fractional pt sizes (CMP-9890 / CMP-9939 / Flutter #195954).
++    @Test
++    fun testRapidLiveResizeWithFractionalBounds() = runUIKitInstrumentedTest {
++        var animate by mutableStateOf(false)
++        var tick by mutableIntStateOf(0)
++        var finalColor by mutableStateOf(Color.Red)
++
++        lateinit var composeView: UIView
++        setupWindow {
++            val host = UIViewController()
++            val child = createViewControllerHostingCompose {
++                LaunchedEffect(animate) {
++                    while (animate) {
++                        withFrameNanos { tick++ }
++                    }
++                }
++                Box(
++                    Modifier
++                        .fillMaxSize()
++                        .background(if (animate) (if (tick % 2 == 0) Color.Red else Color.Blue) else finalColor)
++                )
++            }
++            host.addChildViewController(child)
++            composeView = child.view
++            composeView.setFrame(CGRectMake(0.0, 0.0, 300.0, 400.0))
++            host.view.addSubview(composeView)
++            child.didMoveToParentViewController(host)
++            host
++        }
++
++        animate = true
++        waitUntil("Resize animation ticks started") { tick >= 2 }
++
++        val sizes = listOf(
++            300.33 to 400.67,
++            300.5 to 401.5,
++            301.67 to 402.33,
++            250.25 to 350.75,
++            320.1 to 500.9,
++            180.4 to 220.6,
++            390.0 to 600.0,
++            275.33 to 410.67,
++            345.5 to 512.5,
++            290.67 to 480.33,
++        )
++        repeat(3) {
++            for ((w, h) in sizes) {
++                composeView.setFrame(CGRectMake(0.0, 0.0, w, h))
++                composeView.layoutIfNeeded()
++                delay(12)
++            }
++        }
++
++        val finalW = 301.67
++        val finalH = 403.33
++        composeView.setFrame(CGRectMake(0.0, 0.0, finalW, finalH))
++        composeView.layoutIfNeeded()
++        animate = false
++        finalColor = Color.Green
++        waitForIdle()
++
++        val hybridView = composeView.findHybridMetalView()
++        if (isHybridMode) {
++            val layer = assertNotNull(hybridView).layer as CAMetalLayer
++            val scale = hybridView.contentScaleFactor
++            val expectedW = (finalW * scale).roundToInt()
++            val expectedH = (finalH * scale).roundToInt()
++            layer.drawableSize.useContents {
++                assertEquals(expectedW.toDouble(), width, "drawableSize.width must be integer-rounded")
++                assertEquals(expectedH.toDouble(), height, "drawableSize.height must be integer-rounded")
++            }
++        }
++
++        var greenSamples = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 100) { _, _, c ->
++            if (c.green > 0.8f && c.red < 0.2f && c.blue < 0.2f) greenSamples++
++        }
++        assertTrue(greenSamples > 0, "Expected Green pixels rendered at final fractional size")
++    }
++
++    // S4: ComposeLayersViewController dialog/popup lifecycle across 500ms off-window drain.
++    @Test
++    fun testPopupLifecycleAcrossOffWindowDrainTimeout() = runUIKitInstrumentedTest {
++        var showPopup by mutableStateOf(false)
++        var popupColor by mutableStateOf(Color.Red)
++
++        setContent {
++            Box(Modifier.fillMaxSize().background(Color.White))
++            if (showPopup) {
++                Popup(
++                    alignment = Alignment.Center,
++                    onDismissRequest = {},
++                    properties = PopupProperties(usePlatformInsets = false),
++                ) {
++                    Box(Modifier.size(180.dp).background(popupColor))
++                }
++            }
++        }
++
++        // Open and animate popup.
++        showPopup = true
++        waitForIdle()
++        popupColor = Color.Blue
++        waitForIdle()
++
++        var sawBlue = false
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 120) { _, _, c ->
++            if (c.blue > 0.8f && c.red < 0.2f && c.green < 0.2f) sawBlue = true
++        }
++        assertTrue(sawBlue, "Expected Blue popup before dismiss")
++
++        // Dismiss and wait > 600ms so HybridMetalView's 500ms onDetachedTimeout() runs.
++        showPopup = false
++        waitForIdle()
++        delay(650)
++
++        // Reopen with Green and verify clean redraw after cache purge.
++        popupColor = Color.Green
++        showPopup = true
++        waitForIdle()
++
++        var sawGreen = false
++        var sawStaleBlue = false
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 120) { _, _, c ->
++            if (c.green > 0.8f && c.red < 0.2f && c.blue < 0.2f) sawGreen = true
++            if (c.blue > 0.8f && c.red < 0.2f && c.green < 0.2f) sawStaleBlue = true
++        }
++        assertTrue(sawGreen, "Expected Green popup after reopen")
++        assertFalse(sawStaleBlue, "Stale Blue popup content must not appear after reopen")
++    }
++
++    // S5: Backgrounding (awaitRenderingCompletion) & disposal under active animation load.
++    @Test
++    fun testAwaitRenderingCompletionAndDisposeUnderAnimationLoad() = runUIKitInstrumentedTest {
++        var animate by mutableStateOf(false)
++        var tick by mutableIntStateOf(0)
++
++        setContent {
++            LaunchedEffect(animate) {
++                while (animate) {
++                    withFrameNanos { tick++ }
++                }
++            }
++            Box(
++                Modifier
++                    .fillMaxSize()
++                    .background(if (tick % 2 == 0) Color.Red else Color.Blue)
++            )
++        }
++
++        animate = true
++        waitUntil("Animation started") { tick >= 4 }
++
++        val containerView = assertNotNull(viewController.view.findComposeContainerView())
++        val redrawer = assertNotNull(containerView.redrawer)
++
++        repeat(5) {
++            delay(20)
++            redrawer.awaitRenderingCompletion()
++            val tickAtPause = tick
++            waitUntil("Animation resumed after awaitRenderingCompletion #$it") {
++                tick > tickAtPause + 1
++            }
++        }
++
++        // Dispose scene mid-animation and verify no crash/hang and hasInvalidations converges to false.
++        stopComposeScene()
++        assertFalse(
++            redrawer.hasInvalidations,
++            "hasInvalidations must be false after mid-animation dispose"
++        )
++    }
++
++    // S6: Burst frame coalescing + sync draw interleave (CMP-10208 / PR #3707).
++    @Test
++    fun testBurstFrameCoalescingAndSyncDrawInterleave() = runUIKitInstrumentedTest {
++        val palette = listOf(Color.Red, Color.Blue, Color.Yellow, Color.Magenta, Color.Green)
++        var currentColor by mutableStateOf(Color.Red)
++
++        setContent {
++            Box(Modifier.fillMaxSize().background(currentColor))
++        }
++
++        val containerView = assertNotNull(viewController.view.findComposeContainerView())
++        val redrawer = assertNotNull(containerView.redrawer)
++
++        repeat(20) { i ->
++            currentColor = palette[i % palette.size]
++            if (i % 5 == 0) {
++                // Interleave synchronous render with async burst.
++                redrawer.render(waitUntilCompletion = true)
++            } else {
++                delay(4)
++            }
++        }
++
++        currentColor = Color.Cyan
++        waitForIdle(timeoutMillis = 5_000)
++
++        var cyanSamples = 0
++        var totalSamples = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++            totalSamples++
++            if (abs(c.red) < 0.1f && c.green > 0.85f && c.blue > 0.85f) cyanSamples++
++        }
++        assertTrue(
++            totalSamples > 0 && cyanSamples * 10 >= totalSamples * 9,
++            "Expected latest frame (Cyan) after burst coalescing + sync interleave, got $cyanSamples/$totalSamples"
++        )
++    }
++}
++
++private fun UIView.findHybridMetalView(): HybridMetalView? =
++    this as? HybridMetalView
++        ?: subviews.firstNotNullOfOrNull { (it as UIView).findHybridMetalView() }
++
++private fun UIView.findComposeContainerView(): ComposeContainerView? =
++    this as? ComposeContainerView
++        ?: subviews.firstNotNullOfOrNull { (it as UIView).findComposeContainerView() }

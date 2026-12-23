@@ -1,0 +1,217 @@
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+@@ -335,7 +335,7 @@
+             var presented = false
+             try {
+                 val drawable = trace("MetalRedrawer:draw:nextDrawable") {
+-                    metalDrawablesHandler.nextDrawable()
++                    if (reviewOmitDrawable.value) { reviewFailedDraws.incrementAndGet(); println("FAULT nextDrawable=nil, main=" + NSThread.isMainThread); null } else metalDrawablesHandler.nextDrawable()
+                 } ?: return@autoreleasepool
+ 
+                 val texW = metalDrawablesHandler.drawableTextureWidth(drawable).toInt()
+@@ -484,7 +484,7 @@
+             }
+ 
+             val drawable = trace("MetalRedrawer:draw:nextDrawable") {
+-                metalDrawablesHandler.nextDrawable()
++                if (reviewOmitDrawable.value) { reviewFailedDraws.incrementAndGet(); println("FAULT nextDrawable=nil, main=" + NSThread.isMainThread); null } else metalDrawablesHandler.nextDrawable()
+             } ?: return retryFrame(frame.frameId)
+ 
+             val texW = metalDrawablesHandler.drawableTextureWidth(drawable).toInt()
+@@ -591,3 +591,6 @@
+         unlock()
+     }
+ }
++
++internal val reviewOmitDrawable = atomic(false)
++internal val reviewFailedDraws = atomic(0)
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalReviewTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalReviewTest.kt
+new file mode 100644
+--- /dev/null
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalReviewTest.kt
+@@ -0,0 +1,52 @@
++package androidx.compose.ui.window
++
++import androidx.compose.ui.viewinterop.InteropMutableTransaction
++import androidx.compose.ui.viewinterop.InteropSyncTransaction
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFailsWith
++import kotlinx.cinterop.ExperimentalForeignApi
++import platform.CoreGraphics.CGRectMake
++import platform.Foundation.NSProcessInfo
++import platform.Foundation.NSThread
++
++@OptIn(ExperimentalForeignApi::class)
++class HybridMetalReviewTest {
++    private fun withView(transaction: InteropSyncTransaction, block: (HybridMetalView) -> Unit) {
++        check(NSThread.isMainThread)
++        assertEquals("hybrid", NSProcessInfo.processInfo.environment["CMP_METAL_MODE"]?.toString())
++        val view = HybridMetalView({ transaction }, { true }) { it.clear(org.jetbrains.skia.Color.RED) }
++        try {
++            view.setFrame(CGRectMake(0.0, 0.0, 64.0, 64.0))
++            view.redrawer.setAttachedToWindow(true)
++            block(view)
++        } finally {
++            view.dispose()
++        }
++    }
++
++    @Test
++    fun successfulTransactionRunsOnce() {
++        var calls = 0
++        val batch = InteropMutableTransaction(true)
++        batch.scheduleFrameSynchronizedAction { calls++ }
++        withView(batch) { view ->
++            view.redrawer.render(false)
++            assertEquals(1, calls)
++        }
++    }
++
++    @Test
++    fun exceptionDoesNotReplayPreviousAction() {
++        var calls = 0
++        val batch = InteropMutableTransaction(true)
++        batch.scheduleFrameSynchronizedAction { calls++ }
++        batch.scheduleFrameSynchronizedAction { error("sentinel") }
++        withView(batch) { view ->
++            val t = assertFailsWith<IllegalStateException> { view.redrawer.render(false) }
++            assertEquals("sentinel", t.message)
++            println("PROBE error calls=$calls")
++            assertEquals(1, calls, "Completed action ran twice")
++        }
++    }
++}
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalScreenReviewTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalScreenReviewTest.kt
+new file mode 100644
+--- /dev/null
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalScreenReviewTest.kt
+@@ -0,0 +1,127 @@
++package androidx.compose.ui.window
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.size
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.test.captureScreenshot
++import androidx.compose.ui.test.runUIKitInstrumentedTest
++import androidx.compose.ui.test.utils.forEachSampledPixel
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.viewinterop.UIKitView
++import kotlin.test.Test
++import kotlin.test.assertTrue
++import kotlinx.cinterop.ExperimentalForeignApi
++import platform.Foundation.NSNotificationCenter
++import platform.UIKit.UISceneDidEnterBackgroundNotification
++import platform.UIKit.UISceneWillEnterForegroundNotification
++import platform.UIKit.UIColor
++import platform.UIKit.UIView
++
++@OptIn(ExperimentalForeignApi::class)
++class HybridMetalScreenReviewTest {
++    private fun UIView.findMetalView(): HybridMetalView? =
++        this as? HybridMetalView ?: subviews.firstNotNullOfOrNull { (it as UIView).findMetalView() }
++
++    @Test
++    fun afterBudgetOnNextDisplay() = verifyResumedFrame(false)
++
++    @Test
++    fun afterBackgroundDuringRetry() = verifyResumedFrame(true)
++
++    private fun verifyResumedFrame(suspendScene: Boolean) = runUIKitInstrumentedTest {
++        var changed by mutableStateOf(false)
++        setContent {
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(if (changed) Color.Blue else Color.Red) })
++        }
++        waitForIdle()
++        val metal = checkNotNull(viewController.view.findMetalView())
++        val parent = checkNotNull(metal.superview)
++        val scene = checkNotNull(metal.window?.windowScene)
++        val center = NSNotificationCenter.defaultCenter
++        reviewFailedDraws.value = 0
++        reviewOmitDrawable.value = true
++        try {
++            changed = true
++            waitUntil("No Metal failure") { reviewFailedDraws.value > 0 }
++            if (suspendScene) {
++                center.postNotificationName(UISceneDidEnterBackgroundNotification, `object` = scene)
++                delay(120)
++            } else {
++                waitUntil("Automatic retries must end") { !metal.redrawer.hasInvalidations }
++                assertTrue(reviewFailedDraws.value == 4, "Expected four attempts, got ${reviewFailedDraws.value}")
++            }
++        } finally {
++            reviewOmitDrawable.value = false
++        }
++        println("RECOVERY background=$suspendScene failed=${reviewFailedDraws.value} needsRedraw=${metal.redrawer.needsRedraw}")
++        if (suspendScene) {
++            center.postNotificationName(UISceneWillEnterForegroundNotification, `object` = scene)
++        } else {
++            parent.setNeedsDisplay()
++        }
++        delay(120)
++        waitForIdle()
++        var blue = 0
++        var count = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 100) { _, _, c ->
++            count++
++            if (c == Color.Blue) blue++
++        }
++        println("RECOVERY background=$suspendScene blue=$blue total=$count")
++        assertTrue(count > 0 && blue == count, "After resume $blue / $count pixels blue")
++    }
++
++    @Test
++    fun afterLastComposeFrameLosesDrawable() = verifyFinalFrame(false, true)
++
++    @Test
++    fun afterUIKitMountLosesDrawable() = verifyFinalFrame(true, true)
++
++    @Test
++    fun normalUIKitMount() = verifyFinalFrame(true, false)
++
++    private fun verifyFinalFrame(interop: Boolean, hold: Boolean) = runUIKitInstrumentedTest {
++        var changed by mutableStateOf(false)
++        var recorded = 0
++        val child = UIView().apply { backgroundColor = UIColor.greenColor }
++        setContent {
++            val color = if (changed) Color.Blue else Color.Red
++            Box(Modifier.fillMaxSize().drawBehind { recorded++; drawRect(color) }) {
++                if (interop && changed) UIKitView(factory = { child }, modifier = Modifier.size(60.dp))
++            }
++        }
++        waitForIdle()
++        delay(100)
++        val view = checkNotNull(viewController.view.findMetalView())
++        reviewOmitDrawable.value = hold
++        val draws = recorded
++        try {
++            changed = true
++            waitUntil("new picture recorded") { recorded > draws }
++            delay(42)
++            if (hold && interop) assertTrue(child.window == null, "UIKit mounted before the matching frame")
++            println("SCREEN interop=$interop omit=$hold mounted=${child.window != null} draws=${recorded - draws} pending=${view.redrawer.hasInvalidations}")
++        } finally {
++            reviewOmitDrawable.value = false
++        }
++        delay(240)
++        waitForIdle()
++        if (interop) assertTrue(child.window != null, "UIKit never attached after recovery")
++        var red = 0
++        var blue = 0
++        var count = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 100) { _, _, c ->
++            count++
++            if (c.red > 0.8f && c.blue < 0.15f) red++
++            if (c.blue > 0.8f && c.red < 0.15f) blue++
++        }
++        println("SCREEN after release interop=$interop omit=$hold mounted=${child.window != null} draws=${recorded - draws} pending=${view.redrawer.hasInvalidations} red=$red blue=$blue total=$count")
++        assertTrue(count > 0 && blue * 10 >= 8 * count, "After releasing drawables: red=$red blue=$blue total=$count")
++    }
++}

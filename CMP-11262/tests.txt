@@ -1,0 +1,164 @@
+jb-main (c5d4d5867f9), полная 7-ступенчатая матрица (iPhone 17 / 17 Pro, iOS 26.5 Simulator, zero retries)
+  BFS Formal Model Checker (CMP-11262/bfs/, I1-I8 + M38-M52, 0 truncations): 59 models, 101,713 states, 194,234 transitions, 0 violations, 18/18 mutation checks caught (incl. Astra 13-step detach-reattach & 6-step late sync error)
+  1. Default CI Mode (NO CMP_METAL_MODE env var): 29/29 PASS (HybridMetalRedrawerStressTest 24/24 + LayersRenderingTest 5/5)
+  2. CMPUIKitUtils XCTests: 51/51 PASS (CMPMetalDrawablesHandlerTests 2, CMPMetalLayerTests 25, CMPViewControllerTests 15, CMPViewTests 9)
+  3. :compose:ui:ui:iosSimulatorArm64Test (hybrid) + klibApiCheck (ui, ui-uikit): 293/293 PASS + API PASS
+  4. Core 3-Mode Matrix (hybrid / surface / legacy, AccessibilityEnabled=true via ios-instrumented-tests.sh): 103/103, 103/103, 103/103 (309/309 PASS; ComposeZeroSizeContainerTest 6/6 in all 3 modes)
+  5. Metal API Validation (MTL_DEBUG_LAYER=1 + MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1, hybrid): 57/57 PASS (0 Metal API errors)
+  6. 5x Hybrid Soak (HybridMetalRedrawerStressTest + LayersRenderingTest + InteropRenderingTest + InteropInsidePopupsTest): 185/185 PASS (37/37 x 5, 0 flakes)
+  7. Diagnostic fault-injection + cold-review suite (refreshed additional-tests-jb-main-6296e8bc.patch, git apply --check PASS on c5d4d5867f9): 73/73 PASS (incl. HybridColdReviewTest 5/5 & testOffWindowPurgeRetriesAfterInflightGpuTimeout)
+
+jb-main (c5d4d5867f9), hybrid с диагностикой (refreshed additional-tests-jb-main-6296e8bc.patch)  73/73
+  androidx.compose.ui.window.HybridColdReviewTest.detachAndReattachBeforeSubmitDoesNotCommitCancelledFrame
+  androidx.compose.ui.window.HybridColdReviewTest.scaleOverrideKeepsRightHalfVisible
+  androidx.compose.ui.window.HybridColdReviewTest.surfaceDetachmentResolvesPendingFrame
+  androidx.compose.ui.window.HybridColdReviewTest.surfaceReattachAfterDrawableExhaustion
+  androidx.compose.ui.window.HybridColdReviewTest.syncCompletionErrorPreservesSyncRetry
+  androidx.compose.ui.interop.InteropInsidePopupsTest.uiKitViewControllerInsideDialog
+  androidx.compose.ui.interop.InteropInsidePopupsTest.uiKitViewControllerInsidePopup
+  androidx.compose.ui.interop.InteropInsidePopupsTest.uiKitViewInsideDialog
+  androidx.compose.ui.interop.InteropInsidePopupsTest.uiKitViewInsidePopup
+  androidx.compose.ui.interop.InteropRenderingTest.testOverlayInteropViewIsCroppedByComposeClip
+  androidx.compose.ui.interop.InteropRenderingTest.testUIKitViewUpdateDoesNotTriggerRecomposition
+  androidx.compose.ui.interop.InteropRenderingTest.testUIKitViewUpdateInPopupIsRenderedWithoutComposeDraw
+  androidx.compose.ui.interop.InteropRenderingTest.testUIKitViewUpdateIsRenderedWithoutComposeDraw
+  androidx.compose.ui.interop.InteropRenderingTest.testUIKitViewUpdateLambdaChange
+  androidx.compose.ui.interop.InteropRenderingTest.testUIKitViewUpdatesApplyLatestValueOnce
+  androidx.compose.ui.layers.LayersRenderingTest.testDialogDrawsAfterMemoryWarningReleasedHybridLayersView
+  androidx.compose.ui.layers.LayersRenderingTest.testDialogDrawsAfterMemoryWarningReleasedLayersView
+  androidx.compose.ui.layers.LayersRenderingTest.testLayerContentAfterParentAnchorIsAvailable
+  androidx.compose.ui.layers.LayersRenderingTest.testPopupDoesNotDrawAtOriginBeforeParentAnchor
+  androidx.compose.ui.layers.LayersRenderingTest.testRemovingTopPopupWithSiblingDoesNotLeaveStaleContent
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeLayersViewControllerDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeLayersViewControllerSubviewsDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewControllerDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewControllerSubviewsDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewControllerSubviewsWithTextInputDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewControllerWithTextInputDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewControllerWithUIKitViewControllerDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewControllerWithUIKitViewDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewSubviewsDisposal
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewSubviewsWithTextInputDisposalAndNewContextMenu
+  androidx.compose.ui.leaks.MemoryLeaksTest.testComposeUIViewWithTextInputDisposal
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testBackgroundAbortDoesNotCommitViaGpuContextClose
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testCommandBufferErrorSkipsPresentMarksNeedsRedrawAndRecovers
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testDetachedViewBackgroundNotificationProducesZeroBgGpuSubmits
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testFailedSyncDrawRetriesOnTransactedPath
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testNoGpuSubmissionWhileBackgrounded
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testNullCommandBufferDoesNotSubmitOrphanSkiaWork
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testOffWindow500msPreservesGpuContextWhileMemoryWarningReleasesIt
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testRepeatedlyFailingInteropFrameTerminatesAtMaxRetryCount
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testRetryBoundsCollapseDoesNotHangHasInvalidations
+  androidx.compose.ui.window.HybridMetalDiagnosticAdversarialTest.testStaleRetryCountDoesNotStarveFreshInvalidation
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testAwaitRenderingCompletionAndDisposeUnderAnimationLoad
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testBackgroundDetachForegroundReattachSameSceneRecovers
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testBackgroundSuppressesRenderAndForegroundRecovers
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testBurstFrameCoalescingAndSyncDrawInterleave
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testComplexSkiaBlendBlurAndSnapshots
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testDetachedContainerReceivesSceneBackgroundNotification
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testDetachedInteropLayerDoesNotLeakIsInteropActiveToSiblingPopup
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testDisposedHybridMetalViewDeallocatesAfterRemoveFromSuperview
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testExceptionInDrawResetsPictureRecorderAndAllowsSubsequentFrames
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testExceptionInInteropTransactionResetsOpacityAndPreservesDrawablePool
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testForcedTransactionClearRestoresAsyncFastPathOnNextPureComposeDraw
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testNavigationPushDuringContinuousAnimationDoesNotStall
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testPopupLifecycleAcrossOffWindowDrainTimeout
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testPureComposePopupDismissalDoesNotForceTransactedPath
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testRapidLiveResizeWithFractionalBounds
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testReentrantDisposeInsideDrawDoesNotCrash
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testReopenedLayersDialogUsesSynchronousDrawAndMemoryWarningClearsDrawables
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testSetBoundsUpdatesDrawableSizeAndZeroBoundsRecoversCleanly
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testSingleFrameImpulseSurvivesDetachAndReattachWithSameBounds
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testSubPixelBoundsResetsDrawableSizeAndIdleZeroCollapseRecovers
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testSurfaceDetachmentResolvesPendingFrameImmediately
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testTraitCollectionDisplayScaleOverrideKeepsFullComposeSceneVisible
+  androidx.compose.ui.window.HybridMetalRedrawerStressTest.testUIKitViewLifecycleAndFastPathRestoration
+
+COLD scale trait=3.0 layer=3.0 scene=1206.0 tex=1206.0 red=100 blue=100
+COLD scale trait=1.0 layer=3.0 scene=1206.0 tex=1206.0 red=100 blue=100
+COLD surface detached=true pending=false
+COLD reattach commits=0 pending=false needsRedraw=true
+COLD completion error sync=2 async=0 commits=2
+  androidx.compose.ui.window.HybridMetalReviewTest.exceptionDoesNotReplayPreviousAction
+  androidx.compose.ui.window.HybridMetalReviewTest.successfulTransactionRunsOnce
+  androidx.compose.ui.window.HybridMetalScreenReviewTest.afterBackgroundDuringRetry
+  androidx.compose.ui.window.HybridMetalScreenReviewTest.afterBudgetOnNextDisplay
+  androidx.compose.ui.window.HybridMetalScreenReviewTest.afterLastComposeFrameLosesDrawable
+  androidx.compose.ui.window.HybridMetalScreenReviewTest.afterUIKitMountLosesDrawable
+  androidx.compose.ui.window.HybridMetalScreenReviewTest.normalUIKitMount
+
+DIAG_BG bgSubmits=0 bgCommits=0 needsRedraw=true
+DIAG_CARBON_62_P0_1 bgSubmits=0 bgCommits=0 needsRedraw=true blue=25/77
+DIAG_CARBON_62_P1_4 txPresentOnErr=0 txInteropOnErr=0 txNeedsRedraw=true txPresentOnRecovery=1 txInteropOnRecovery=1 asyncErrs=1 needsRedraw=false blue=77/77
+DIAG_CARBON_63_P0_1 attempts=7 afterExtra=7 mountedWhileFailing=false mountedAfter=true blue=76/77
+DIAG_CARBON_64_P0_1 asyncDrawsInBg=0 bgSubmits=0 bgCommits=0 bgClosesPart1=0 closesWhileInBg=0 bgClosesPart2=0 deferredFgCloses=1 green=77/77
+DIAG_M11 hasInvalidations=false needsRedraw=true
+DIAG_M12 blue=77/77 needsRedraw=false
+DIAG_M23 submitsOnNullCb=0
+DIAG_M24 asyncDelta=0 transactedDelta=1
+DIAG_P1_7 hasContextAfter650ms=true hasContextAfterMemWarn=false
+PROBE error calls=1
+RECOVERY background=false failed=6 blue=98/98
+RECOVERY background=true failed=1 blue=98/98
+SCREEN interop=false blue=98/98
+SCREEN interop=true blue=97/98
+
+Physical Hardware Measurements — iPhone 13 Pro (120 Hz ProMotion, iOS 26.6.2, Release, Instruments Metal System Trace & Animation Hitches, t>=0.5s, framebufferOnly=false, measured on b9ba1bb1216)
+  pure (120 Hz continuous, equal [0.5s, 5.5s) GPU window):
+    hybrid:  direct_to_display=645/645 (100.0%) frame_lifetime_p50=8.75ms (avg=8.85ms, p95=8.82ms, hitches=0, updates=1) gpu_avg=0.38ms (p50=0.36ms) gpu_5s_window=887.0ms (app=824.3ms, backboardd=62.7ms) cpu_to_display_p50=14.24ms (avg=14.34ms) surface_swap_p50=6.52ms buffer_wait=20x(0.81ms avg) dl_fps=120.0 async=360/360 dropped=0
+    legacy:  direct_to_display=634/634 (100.0%) gpu_5s_window=875.6ms (app=813.5ms, backboardd=61.7ms) cpu_to_display_p50=15.68ms (avg=15.61ms) surface_swap_p50=6.41ms buffer_wait=601x(4.87ms avg) dl_fps=120.0 async=363/363 dropped=0
+    surface: direct_to_display=0/638 (0.0%)     frame_lifetime_p50=25.02ms (avg=25.02ms, hitches=0, updates=620) gpu_avg=1.41ms (p50=1.44ms) gpu_5s_window=1822.7ms (app=954.3ms, backboardd=867.3ms) cpu_to_display=n/a(637/638 sentinel) surface_swap_p50=14.09ms dl_fps=120.0 surface=360 dropped=0
+    delta (hybrid vs surface): Frame Lifetime -16.27ms (-2 frames @ 120 Hz), surface_swap -7.57ms, GPU/frame -73%, 5s GPU -51% (backboardd 13.8x less: 62.7ms vs 867.3ms)
+  heavy (48x fullscreen Modifier.blur + BlendMode.Difference/Overlay GPU saturation):
+    hybrid:  displayed=174 (100.0% direct) cpu_to_display_p50=49.46ms frame_lifetime_p50=12.94ms hitches=0 buffer_wait_max=10.14ms
+    surface: displayed=150 (0.0% direct)   cpu_to_display_p50=73.21ms frame_lifetime_p50=25.02ms hitches=0
+    delta (hybrid vs surface): +16% FPS, -23.75ms CPU->Display latency, 100% Direct Scanout
+  impulse (isolated 1-frame updates every 280 ms in idle):
+    hybrid:  direct_to_display=18/18 (100.0%) cpu_to_display_p50=13.34ms (avg=13.04ms, p95=13.72ms) surface_swap_p50=3.73ms total_gpu=21.6ms (frag+vert=20.7ms) impulses=11/11 (missed=0)
+    surface: direct_to_display=0/18 (0.0%)    cpu_to_display_p50=29.40ms (avg=29.34ms, p95=29.95ms) surface_swap_p50=11.00ms total_gpu=43.5ms (frag+vert=42.6ms) impulses=11/11 (missed=0)
+    legacy:  impulses=11/11 (missed=0)
+  interop (UIKitView + Compose coupled hairline sync):
+    hybrid:  frame_lifetime_p50=25.00ms (n=624, hitches=1) gpu_avg=1.18ms (p50=1.16ms) renders_p50=3.24ms updates_p50=3.39ms cpu_to_display_p50=23.76ms dl_fps=120.0 sync_matches=361/361 (0 mismatches) pwt_true=20/20 opaque_false=20/20
+    surface: frame_lifetime_p50=25.02ms (n=621, hitches=0) gpu_avg=1.41ms (p50=1.45ms) renders_p50=3.94ms updates_p50=2.84ms dl_fps=120.0 sync_matches=360/360 (0 mismatches)
+  toggle (dynamic UIKitView mount/unmount every 750 ms):
+    hybrid:  direct_to_display=292/629 (46.4%) clean True<->False every 750ms, frame_lifetime_p50=8.83ms (avg=16.66ms), total_gpu_frag_vert=1309.1ms (+7.5ms compute), dl_fps=119.7 dropped=1 mount_pwt_true=2/2 unmount_pwt_false=2/2 restored_async_opaque=true
+    legacy:  dl_fps=118.5 dropped=4 hitches=3 dl_max_ms=25.28 mount_pwt_true=0/2
+  touch (120 Hz live touch tracking):
+    hybrid:  dl_fps=120.0 dropped=0 async=360/360 touch_to_draw_p50=1.51ms (p95=1.67ms)
+    surface: dl_fps=120.0 dropped=0 surface=360 touch_to_draw_p50=1.44ms (p95=1.60ms)
+  live kernel backgrounding & lock/unlock (I3, iOS 26.6.2):
+    hybrid:  repeated Home swipes during active 120 Hz pure & toggle animation + screen lock/unlock -> same PID survived (0 gpus_ReturnNotPermittedKillClient kills, 0 crash reports, immediate 120 Hz resume)
+
+MetalBench Unsigned arm64 Device Build (b9ba1bb1216, Release, CODE_SIGNING_ALLOWED=NO)
+  out/cmp11262-bench/DerivedData-device/Build/Products/Release-iphoneos/MetalBench.app/MetalBench: Mach-O 64-bit executable arm64
+  Info.plist CADisableMinimumFrameDurationOnPhone=true
+
+MetalBench Release Simulator (e5d3cd02b15, iPhone 17 iOS 26.5 Simulator, warmup=1000ms, duration=3000ms)
+  hybrid:
+    pure:    layer=CAMetalLayer pwt=false opaque=true fbOnly=false maxDrawables=3 dl_fps=60.0 dl_avg_ms=16.67 dl_p95_ms=17.26 dl_p99_ms=17.46 dl_max_ms=18.92 dl_dropped=0 async=180 sync=0 direct_scanout_eligible=true
+    impulse: layer=CAMetalLayer pwt=false opaque=true dl_fps=60.0 dl_dropped=0 impulses_requested=11 impulses_drawn=11 impulses_missed=0 impulse_avg_draw_ms=10.08 impulse_max_draw_ms=18.19
+    interop: layer=CAMetalLayer pwt=true opaque=false dl_fps=60.0 dl_avg_ms=16.67 dl_p99_ms=17.10 dl_dropped=0 async=0 sync=180 uikit_updates=180 sync_matches=180/180 pwt_true=20/20 opaque_false=20/20
+    toggle:  layer=CAMetalLayer dl_fps=59.7 dl_avg_ms=16.76 dl_p99_ms=17.42 dl_dropped=1 async=87 sync=92 mount_pwt_true=2/2 mount_opaque_false=2/2 unmount_pwt_false=2/2 unmount_opaque_true=2/2 restored_async_opaque=true
+    touch:   layer=CAMetalLayer pwt=false opaque=true dl_fps=60.0 dl_dropped=0 async=180 sync=0 touch_samples=180 touch_to_draw_avg_ms=1.04 touch_to_draw_p50_ms=1.03 touch_to_draw_p95_ms=1.62 touch_to_draw_max_ms=2.04
+  surface:
+    pure:    layer=CMPMetalLayer pwt=n/a opaque=true dl_fps=60.0 dl_avg_ms=16.67 dl_p95_ms=17.11 dl_p99_ms=18.99 dl_max_ms=19.85 dl_dropped=0 surface=180
+    impulse: layer=CMPMetalLayer pwt=n/a opaque=true dl_fps=60.0 dl_dropped=0 impulses_requested=11 impulses_drawn=11 impulses_missed=0 impulse_avg_draw_ms=9.92 impulse_max_draw_ms=18.01
+    interop: layer=CMPMetalLayer pwt=n/a opaque=false dl_fps=60.0 dl_avg_ms=16.66 dl_p99_ms=17.23 dl_dropped=0 surface=180 uikit_updates=180 sync_matches=180/180 opaque_false=20/20
+    toggle:  layer=CMPMetalLayer dl_fps=60.0 dl_avg_ms=16.67 dl_p99_ms=16.98 dl_dropped=0 surface=180 mount_opaque_false=2/2 unmount_opaque_true=2/2 restored_async_opaque=true
+    touch:   layer=CMPMetalLayer pwt=n/a opaque=true dl_fps=60.0 dl_dropped=0 surface=180 touch_samples=180 touch_to_draw_avg_ms=1.00 touch_to_draw_p50_ms=1.10 touch_to_draw_p95_ms=1.54 touch_to_draw_max_ms=2.20
+  legacy:
+    pure:    layer=CAMetalLayer pwt=false opaque=true fbOnly=false maxDrawables=3 dl_fps=60.0 dl_avg_ms=16.67 dl_p95_ms=17.26 dl_p99_ms=17.39 dl_max_ms=18.57 dl_dropped=0 async=180 sync=0 direct_scanout_eligible=true
+    impulse: layer=CAMetalLayer pwt=false opaque=true dl_fps=60.0 dl_dropped=0 impulses_requested=11 impulses_drawn=11 impulses_missed=0 impulse_avg_draw_ms=10.24 impulse_max_draw_ms=18.47
+    interop: layer=CAMetalLayer pwt=true opaque=false dl_fps=60.0 dl_avg_ms=16.66 dl_p99_ms=16.90 dl_dropped=0 async=0 sync=180 uikit_updates=180 sync_matches=180/180 pwt_true=20/20 opaque_false=20/20
+    toggle:  layer=CAMetalLayer dl_fps=60.0 dl_avg_ms=16.67 dl_p99_ms=17.39 dl_dropped=0 async=175 sync=5 mount_pwt_true=0/2 mount_opaque_false=2/2 unmount_pwt_false=2/2 unmount_opaque_true=2/2 restored_async_opaque=true
+    touch:   layer=CAMetalLayer pwt=false opaque=true dl_fps=60.0 dl_dropped=0 async=180 sync=0 touch_samples=180 touch_to_draw_avg_ms=0.89 touch_to_draw_p50_ms=0.74 touch_to_draw_p95_ms=1.68 touch_to_draw_max_ms=2.11
+
+---
+Исторические прогоны (fa29f3b317c, e5d3cd02b15, d08f13ad523 и v1.13.0)
+  fa29f3b317c (jb-main, до финального раунда аудита): BFS 40 models / 103,805 states / 0 violations / 5/5 mutations; 51/51 XCTests; 293/293 unit; 99/99x3 core; 40/40 MTL_DEBUG_LAYER=1; 150/150 5x soak; 55/55 diagnostics
+  e5d3cd02b15 (jb-main, до компакции 1047 -> 922 LOC): BFS 37 models / 97,791 states / 0 violations; full 15-package uikitInstrumentedTest 758/758 runnable PASS; 51/51 XCTests; 293/293 unit; 99/99x3 core; 40/40 MTL_DEBUG_LAYER=1; 150/150 5x soak; 55/55 diagnostics
+  d08f13ad523 (jb-main, hybrid с диагностикой): 39/39 PASS
+  d08f13ad523 с диспетчером 55d21dc3: hybrid 31/31, surface 32/32
+  v1.13.0 (hybrid с диагностикой): 36/36 PASS
+  164e5aea (до исправления повторов): RECOVERY background=false/true blue=0/98 -> d08f13ad/e5d3cd02/fa29f3b3/00d64289/b9ba1bb1: 98/98

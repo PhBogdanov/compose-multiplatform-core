@@ -1,0 +1,462 @@
+diff --git a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj
+index 582a35827ed..fa66e2fe513 100644
+--- a/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj
++++ b/compose/ui/ui-uikit/src/iosMain/objc/CMPUIKitUtils/CMPUIKitUtils.xcodeproj/project.pbxproj
+@@ -47,6 +47,7 @@
+ 		997DFCF52B18E276000B56B5 /* XCTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 997DFCF42B18E276000B56B5 /* XCTestCase.swift */; };
+ 		997DFCFD2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 997DFCFC2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.swift */; };
+ 		99A83D5A2F2CC4FB00BB5698 /* CMPMetalLayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A83D592F2CC4FB00BB5698 /* CMPMetalLayerTests.swift */; };
++		3CF879CBB81B46329F82E2CA /* CMPMetalDrawablesHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB6E7F1012C940088146F703 /* CMPMetalDrawablesHandlerTests.swift */; };
+ 		99CC4B2E2ECE0838007C5C44 /* CMPView.m in Sources */ = {isa = PBXBuildFile; fileRef = 99CC4B2D2ECE0838007C5C44 /* CMPView.m */; };
+ 		99CC4B2F2ECE0838007C5C44 /* CMPView.m in Sources */ = {isa = PBXBuildFile; fileRef = 99CC4B2D2ECE0838007C5C44 /* CMPView.m */; };
+ 		99CC4B302ECE0838007C5C44 /* CMPView.m in Sources */ = {isa = PBXBuildFile; fileRef = 99CC4B2D2ECE0838007C5C44 /* CMPView.m */; };
+@@ -145,6 +146,7 @@
+ 		997DFCFA2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CMPUIKitUtilsTestApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		997DFCFC2B18E5D3000B56B5 /* CMPUIKitUtilsTestApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMPUIKitUtilsTestApp.swift; sourceTree = "<group>"; };
+ 		99A83D592F2CC4FB00BB5698 /* CMPMetalLayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMPMetalLayerTests.swift; sourceTree = "<group>"; };
++		AB6E7F1012C940088146F703 /* CMPMetalDrawablesHandlerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMPMetalDrawablesHandlerTests.swift; sourceTree = "<group>"; };
+ 		99BE84D22C3467B100E43826 /* CMPUIKitUtilsTestApp.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = CMPUIKitUtilsTestApp.xctestplan; sourceTree = "<group>"; };
+ 		99CC4B282ECE04AC007C5C44 /* CMPComposeContainerLifecycleDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMPComposeContainerLifecycleDelegate.h; sourceTree = "<group>"; };
+ 		99CC4B2B2ECE07EA007C5C44 /* CMPComposeContainerLifecycleState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMPComposeContainerLifecycleState.h; sourceTree = "<group>"; };
+@@ -324,6 +326,7 @@
+ 			isa = PBXGroup;
+ 			children = (
+ 				99A83D592F2CC4FB00BB5698 /* CMPMetalLayerTests.swift */,
++				AB6E7F1012C940088146F703 /* CMPMetalDrawablesHandlerTests.swift */,
+ 				997DFCF02B18DBF2000B56B5 /* CMPUIKitUtilsTests-Bridging-Header.h */,
+ 				997DFCE52B18D99E000B56B5 /* CMPViewControllerTests.swift */,
+ 				99CC4B312ECE16C8007C5C44 /* CMPViewTests.swift */,
+@@ -563,6 +566,7 @@
+ 			buildActionMask = 2147483647;
+ 			files = (
+ 				99A83D5A2F2CC4FB00BB5698 /* CMPMetalLayerTests.swift in Sources */,
++				3CF879CBB81B46329F82E2CA /* CMPMetalDrawablesHandlerTests.swift in Sources */,
+ 				99CC4B2F2ECE0838007C5C44 /* CMPView.m in Sources */,
+ 				99CC4B322ECE16C8007C5C44 /* CMPViewTests.swift in Sources */,
+ 				9967254930010FBC0013BF47 /* CMPContainerView.m in Sources */,
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt
+index def79ac7327..a52392f864b 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeContainer.ios.kt
+@@ -251,6 +251,7 @@ internal class ComposeContainer(
+         this.layoutInvalidationHandler = layoutInvalidationHandler
+ 
+         val metalView = MetalView(
++            needsInteropSync = { mediator?.needsInteropSync == true },
+             retrieveInteropTransaction = {
+                 mediator?.retrieveInteropTransaction() ?: InteropSyncTransaction.Empty
+             },
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt
+index cda5a8c52fc..6132ed5465e 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeLayersViewController.ios.kt
+@@ -61,6 +61,9 @@ internal class ComposeLayersViewController(
+     private var hasViewAppeared = false
+ 
+     val metalView: MetalViewHolder = MetalView(
++        needsInteropSync = {
++            removedLayersTransactions.isNotEmpty() || layers.any { it.needsInteropSync }
++        },
+         retrieveInteropTransaction = ::retrieveAndMergeInteropTransactions,
+         useSeparateRenderThreadWhenPossible = useSeparateRenderThreadWhenPossible,
+         draw = ::draw,
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt
+index d0fb1eb8646..c07c5790fc2 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/ComposeSceneMediator.ios.kt
+@@ -332,6 +332,7 @@ internal class ComposeSceneMediator(
+         }
+ 
+     val hasInteropViews: Boolean get() = interopContainer.hasInteropViews
++    val needsInteropSync: Boolean get() = hasInteropViews || interopContainer.hasPendingUpdates
+ 
+     /**
+      * Primary view to handle user input.
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt
+index a6ca9bcca5d..71f1a28dff1 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/scene/IosComposeSceneLayer.ios.kt
+@@ -198,6 +198,7 @@ internal class IosComposeSceneLayer(
+     val needsComposeSceneDraw: Boolean get() = mediator.needsComposeSceneDraw
+ 
+     val hasInteropViews: Boolean get() = mediator.hasInteropViews
++    val needsInteropSync: Boolean get() = mediator.needsInteropSync
+ 
+     fun prepareAndGetSizeTransitionAnimation(withProgress: suspend ((Float) -> Unit) -> Unit) =
+         mediator.prepareAndGetSizeTransitionAnimation(withProgress)
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt
+index 5993cce186f..c1c275b9d17 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/viewinterop/IosInteropContainer.ios.kt
+@@ -40,6 +40,7 @@ internal class IosInteropContainer(
+     private var transaction = InteropMutableTransaction(isInteropActive = false)
+ 
+     val hasInteropViews: Boolean get() = interopViews.isNotEmpty()
++    val hasPendingUpdates: Boolean get() = transaction.hasPendingActions
+     val hasPendingViewUpdatesOnly: Boolean get() = transaction.hasPendingViewUpdatesOnly
+ 
+     // TODO: Android reuses `owner.snapshotObserver`. We should probably do the same with RootNodeOwner.
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt
+index 6d83d28c6fd..9c2979548cb 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/ComposeContainerView.ios.kt
+@@ -144,6 +144,8 @@ internal class ComposeContainerView(
+             }) { isSceneInForeground ->
+                 if (!isSceneInForeground) {
+                     metalView.redrawer.awaitRenderingCompletion()
++                } else if (metalView.redrawer.needsRedraw) {
++                    setNeedsDisplay()
+                 }
+             }
+         }
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+index 9baa21b1de4..40e1acbd966 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+@@ -44,9 +44,12 @@ import platform.Metal.MTLCommandQueueProtocol
+ import platform.Metal.MTLDeviceProtocol
+ import platform.QuartzCore.CAMetalLayer
+ import platform.darwin.DISPATCH_TIME_NOW
++import platform.darwin.NSEC_PER_MSEC
+ import platform.darwin.NSEC_PER_SEC
++import platform.darwin.dispatch_after
+ import platform.darwin.dispatch_assert_queue
+ import platform.darwin.dispatch_async
++import platform.darwin.dispatch_get_main_queue
+ import platform.darwin.dispatch_group_create
+ import platform.darwin.dispatch_group_enter
+ import platform.darwin.dispatch_group_leave
+@@ -60,6 +63,7 @@ import platform.posix.QOS_CLASS_USER_INTERACTIVE
+ internal class HybridMetalRedrawer(
+     private val metalLayer: CAMetalLayer,
+     private var retrieveInteropTransaction: () -> InteropSyncTransaction,
++    private var needsInteropSync: () -> Boolean,
+     private var draw: (Canvas) -> Unit,
+ ) : MetalRedrawer {
+     private val metalDrawablesHandler = CMPMetalDrawablesHandler(metalLayer)
+@@ -82,6 +86,9 @@ internal class HybridMetalRedrawer(
+     private var isDisposed = false
+     private var currentPresentsWithTransaction = false
+     private var latestRequestedFrameId = 0
++    private var retryCount = 0
++    override var needsRedraw = false
++        private set
+ 
+     private val highestResolvedFrameId = atomic(0)
+     private val sizeGeneration = atomic(0)
+@@ -130,6 +137,24 @@ internal class HybridMetalRedrawer(
+         }
+     }
+ 
++    private fun retryFrame(frameId: Int) {
++        // A newer draw supersedes this frame. Bound retries when Metal stays unavailable.
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 32 * NSEC_PER_MSEC.toLong()), dispatch_get_main_queue()) {
++            if (frameId != latestRequestedFrameId || frameId <= highestResolvedFrameId.value) {
++                return@dispatch_after
++            }
++            needsRedraw = true
++            val container = metalLayer.superlayer
++            if (!isAttachedToWindow.value || container == null || retryCount >= 3) {
++                retryCount = 0
++                resolveFrame(frameId)
++                return@dispatch_after
++            }
++            retryCount++
++            container.setNeedsDisplay()
++        }
++    }
++
+     fun setAttachedToWindow(attached: Boolean) {
+         check(NSThread.isMainThread) { "HybridMetalRedrawer.setAttachedToWindow() must be called on main thread" }
+         isAttachedToWindow.value = attached
+@@ -161,6 +186,10 @@ internal class HybridMetalRedrawer(
+     }
+ 
+     override fun awaitRenderingCompletion() {
++        if (hasInvalidations) {
++            needsRedraw = true
++            retryCount = 0
++        }
+         awaitRenderingQueueTasksCompletion()
+         waitForInflightCommandBuffers()
+     }
+@@ -192,6 +221,7 @@ internal class HybridMetalRedrawer(
+         isDisposedAtomic.value = true
+ 
+         retrieveInteropTransaction = { InteropSyncTransaction.Empty }
++        needsInteropSync = { false }
+         draw = { _ -> }
+ 
+         awaitRenderingQueueTasksCompletion()
+@@ -236,14 +266,15 @@ internal class HybridMetalRedrawer(
+                     pictureRecorder.finishRecordingAsPicture()
+                 }
+ 
+-                val transaction = retrieveInteropTransaction()
++                if (!needsRedraw) retryCount = 0
++                needsRedraw = false
+ 
++                val hasInterop = needsInteropSync()
+                 val useTransactedPath =
+                     waitUntilCompletion ||
+                         isForcedToPresentWithTransactionEveryFrame ||
+                         isInteropActive ||
+-                        transaction.isInteropActive ||
+-                        transaction.hasPendingActions
++                        hasInterop
+ 
+                 if (!useTransactedPath) {
+                     if (currentPresentsWithTransaction) {
+@@ -266,21 +297,17 @@ internal class HybridMetalRedrawer(
+                         }
+                     }
+                 } else {
+-                    awaitRenderingQueueTasksCompletion()
+                     if (!currentPresentsWithTransaction) {
++                        awaitRenderingQueueTasksCompletion()
+                         waitForInflightCommandBuffers()
+                         metalLayer.presentsWithTransaction = true
+                         currentPresentsWithTransaction = true
+                     }
+ 
+-                    if (transaction.isInteropActive) {
+-                        isInteropActive = true
+-                    }
+-
++                    if (hasInterop) isInteropActive = true
+                     val frameId = ++latestRequestedFrameId
+                     renderTransactedOnMainThread(
+                         picture = picture,
+-                        transaction = transaction,
+                         waitUntilCompletion = waitUntilCompletion,
+                         frameId = frameId,
+                     )
+@@ -300,13 +327,12 @@ internal class HybridMetalRedrawer(
+     @OptIn(BetaInteropApi::class)
+     private fun renderTransactedOnMainThread(
+         picture: Picture,
+-        transaction: InteropSyncTransaction,
+         waitUntilCompletion: Boolean,
+         frameId: Int,
+     ) {
+         autoreleasepool {
+             var pictureClosed = false
+-            var transactionPerformed = false
++            var presented = false
+             try {
+                 val drawable = trace("MetalRedrawer:draw:nextDrawable") {
+                     metalDrawablesHandler.nextDrawable()
+@@ -359,9 +385,11 @@ internal class HybridMetalRedrawer(
+                         commandBuffer.waitUntilScheduled()
+                     }
+                     metalDrawablesHandler.presentDrawable(drawable)
++                    presented = true
+ 
++                    // Leave UIKit changes with their owner until the matching frame can be presented.
++                    val transaction = retrieveInteropTransaction()
+                     transaction.performTransaction()
+-                    transactionPerformed = true
+                     if (!transaction.isInteropActive) {
+                         isInteropActive = false
+                     }
+@@ -376,13 +404,7 @@ internal class HybridMetalRedrawer(
+                 if (!pictureClosed) {
+                     picture.close()
+                 }
+-                if (!transactionPerformed) {
+-                    transaction.performTransaction()
+-                    if (!transaction.isInteropActive) {
+-                        isInteropActive = false
+-                    }
+-                }
+-                resolveFrame(frameId)
++                if (presented) resolveFrame(frameId) else retryFrame(frameId)
+             }
+         }
+     }
+@@ -451,7 +473,6 @@ internal class HybridMetalRedrawer(
+     }
+ 
+     private fun renderAndPresentAsync(frame: AsyncFrame) {
+-        var scheduled = false
+         try {
+             if (
+                 isDisposedAtomic.value ||
+@@ -459,12 +480,12 @@ internal class HybridMetalRedrawer(
+                 !isAttachedToWindow.value ||
+                 frame.sizeGeneration != sizeGeneration.value
+             ) {
+-                return
++                return resolveFrame(frame.frameId)
+             }
+ 
+             val drawable = trace("MetalRedrawer:draw:nextDrawable") {
+                 metalDrawablesHandler.nextDrawable()
+-            } ?: return
++            } ?: return retryFrame(frame.frameId)
+ 
+             val texW = metalDrawablesHandler.drawableTextureWidth(drawable).toInt()
+             val texH = metalDrawablesHandler.drawableTextureHeight(drawable).toInt()
+@@ -472,12 +493,14 @@ internal class HybridMetalRedrawer(
+                 isDisposedAtomic.value ||
+                 isBarrierActive.value ||
+                 !isAttachedToWindow.value ||
+-                frame.sizeGeneration != sizeGeneration.value ||
+-                texW != frame.width ||
+-                texH != frame.height
++                frame.sizeGeneration != sizeGeneration.value
+             ) {
+                 metalDrawablesHandler.releaseDrawable(drawable)
+-                return
++                return resolveFrame(frame.frameId)
++            }
++            if (texW != frame.width || texH != frame.height) {
++                metalDrawablesHandler.releaseDrawable(drawable)
++                return retryFrame(frame.frameId)
+             }
+ 
+             val renderTarget = BackendRenderTarget.makeMetal(
+@@ -496,7 +519,7 @@ internal class HybridMetalRedrawer(
+             if (surface == null) {
+                 renderTarget.close()
+                 metalDrawablesHandler.releaseDrawable(drawable)
+-                return
++                return retryFrame(frame.frameId)
+             }
+ 
+             surface.canvas.drawPicture(frame.picture)
+@@ -508,7 +531,7 @@ internal class HybridMetalRedrawer(
+             val commandBuffer = queue.commandBuffer()
+             if (commandBuffer == null) {
+                 metalDrawablesHandler.releaseDrawable(drawable)
+-                return
++                return retryFrame(frame.frameId)
+             }
+             commandBuffer.label = "Present"
+             metalDrawablesHandler.scheduleDrawablePresentation(drawable, commandBuffer)
+@@ -519,13 +542,9 @@ internal class HybridMetalRedrawer(
+                 resolveFrame(frameId)
+                 dispatch_group_leave(inflightCommandBuffersGroup)
+             }
+-            scheduled = true
+             commandBuffer.commit()
+         } finally {
+             frame.dispose()
+-            if (!scheduled) {
+-                resolveFrame(frame.frameId)
+-            }
+         }
+     }
+ 
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalView.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalView.ios.kt
+index b4515c40020..c7ab5f59414 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalView.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalView.ios.kt
+@@ -50,6 +50,7 @@ import platform.UIKit.UIViewMeta
+ 
+ internal class HybridMetalView(
+     retrieveInteropTransaction: () -> InteropSyncTransaction,
++    needsInteropSync: () -> Boolean,
+     draw: (Canvas) -> Unit,
+ ) : UIView(frame = CGRectZero.readValue()) {
+     companion object : UIViewMeta() {
+@@ -85,6 +86,7 @@ internal class HybridMetalView(
+     val redrawer = HybridMetalRedrawer(
+         metalLayer,
+         retrieveInteropTransaction,
++        needsInteropSync,
+     ) { canvas ->
+         canvas.clear(canvasBackground)
+         draw(canvas)
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt
+index d7b68d0e9aa..2c904714b0f 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalRedrawer.ios.kt
+@@ -36,6 +36,7 @@ internal sealed interface MetalRedrawer {
+     fun awaitRenderingCompletion()
+     fun dispose()
+     val hasInvalidations: Boolean
++    val needsRedraw: Boolean get() = false
+ }
+ 
+ internal inline fun MetalRedrawer.onDraw(
+@@ -43,7 +44,7 @@ internal inline fun MetalRedrawer.onDraw(
+     needsDraw: Boolean,
+     retrievePendingViewUpdatesInteropTransaction: () -> InteropSyncTransaction,
+ ) {
+-    if (needsDraw || needsSynchronousDraw) {
++    if (needsDraw || needsSynchronousDraw || needsRedraw) {
+         render(waitUntilCompletion = needsSynchronousDraw)
+     } else {
+         performTransaction(retrievePendingViewUpdatesInteropTransaction())
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt
+index 21dadf149f3..71dfafc871b 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/MetalView.ios.kt
+@@ -48,13 +48,14 @@ internal sealed interface MetalViewHolder {
+ }
+ 
+ internal fun MetalView(
++    needsInteropSync: () -> Boolean,
+     retrieveInteropTransaction: () -> InteropSyncTransaction,
+     useSeparateRenderThreadWhenPossible: Boolean,
+     draw: (Canvas) -> Unit,
+ ): MetalViewHolder = when (NSProcessInfo.processInfo.environment["CMP_METAL_MODE"]?.toString()) {
+     "surface" -> SurfaceMetalView(retrieveInteropTransaction, draw).holder
+     "legacy" -> LegacyMetalView(retrieveInteropTransaction, draw).holder
+-    "hybrid" -> HybridMetalView(retrieveInteropTransaction, draw).holder
++    "hybrid" -> HybridMetalView(retrieveInteropTransaction, needsInteropSync, draw).holder
+     else -> if (useSeparateRenderThreadWhenPossible) {
+         SurfaceMetalView(retrieveInteropTransaction, draw).holder
+     } else {
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalRedrawerStressTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalRedrawerStressTest.kt
+index 2b0658d07b0..4190848df35 100644
+--- a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalRedrawerStressTest.kt
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalRedrawerStressTest.kt
+@@ -68,7 +68,7 @@ class HybridMetalRedrawerStressTest {
+     // inside UINavigationController (triggers v1.13.0 didMoveToWindow -> setNeedsSynchronousDraw).
+     @Test
+     fun testNavigationPushDuringContinuousAnimationDoesNotStall() = runUIKitInstrumentedTest {
+-        var animate by mutableStateOf(true)
++        var animate by mutableStateOf(false)
+         var frameTick by mutableIntStateOf(0)
+ 
+         lateinit var navigationController: UINavigationController
+@@ -105,6 +105,7 @@ class HybridMetalRedrawerStressTest {
+             }
+         }
+ 
++        animate = true
+         waitUntil("Initial animation frames drawn") { frameTick >= 5 }
+ 
+         var maxStallMs = 0.0
+@@ -240,7 +241,10 @@ class HybridMetalRedrawerStressTest {
+             totalSamples++
+             if (c.green > 0.8f && c.blue > 0.8f && c.red < 0.2f) cyanSamples++
+         }
+-        assertTrue(cyanSamples * 10 >= totalSamples * 8, "Expected settled Cyan screen, got $cyanSamples/$totalSamples")
++        assertTrue(
++            totalSamples > 0 && cyanSamples * 10 >= totalSamples * 8,
++            "Expected settled Cyan screen, got $cyanSamples/$totalSamples"
++        )
+     }
+ 
+     // S3: Rapid live resize + fractional pt sizes (CMP-9890 / CMP-9939 / Flutter #195954).
+@@ -411,7 +415,7 @@ class HybridMetalRedrawerStressTest {
+         // Dispose scene mid-animation and verify no crash/hang and hasInvalidations converges to false.
+         stopComposeScene()
+         assertFalse(
+-            containerView.hasInvalidations,
++            redrawer.hasInvalidations,
+             "hasInvalidations must be false after mid-animation dispose"
+         )
+     }
+@@ -449,7 +453,7 @@ class HybridMetalRedrawerStressTest {
+             if (abs(c.red) < 0.1f && c.green > 0.85f && c.blue > 0.85f) cyanSamples++
+         }
+         assertTrue(
+-            cyanSamples * 10 >= totalSamples * 9,
++            totalSamples > 0 && cyanSamples * 10 >= totalSamples * 9,
+             "Expected latest frame (Cyan) after burst coalescing + sync interleave, got $cyanSamples/$totalSamples"
+         )
+     }

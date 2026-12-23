@@ -1,0 +1,7 @@
+gradle.settingsEvaluated { settings ->
+    def benchDir = new File(settings.rootDir, "CMP-11262/bench")
+    if (settings.rootProject.name == "compose-multiplatform-core" && benchDir.isDirectory()) {
+        settings.include(":cmp11262-bench")
+        settings.project(":cmp11262-bench").projectDir = benchDir
+    }
+}

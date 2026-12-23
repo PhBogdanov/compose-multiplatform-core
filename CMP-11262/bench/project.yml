@@ -1,0 +1,98 @@
+name: MetalBench
+options:
+  bundleIdPrefix: org.jetbrains.compose.cmp11262
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    ENABLE_BITCODE: "NO"
+    SUPPORTS_MACCATALYST: "NO"
+    ONLY_ACTIVE_ARCH: "YES"
+    ARCHS: "arm64"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  MetalBench:
+    type: application
+    platform: iOS
+    sources:
+      - path: %@BENCH_DIR@%/ios/empty
+        buildPhase: none
+    postCompileScripts:
+      - name: BuildAndPackKotlinNative
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          REPO_ROOT="%@REPO_ROOT@%"
+          if [[ -n "${CMP_BENCH_PREBUILT_EXEC:-}" && -f "${CMP_BENCH_PREBUILT_EXEC}" ]]; then
+            mkdir -p "$(dirname "${TARGET_BUILD_DIR}/${EXECUTABLE_PATH}")"
+            cp -f "${CMP_BENCH_PREBUILT_EXEC}" "${TARGET_BUILD_DIR}/${EXECUTABLE_PATH}"
+            chmod +x "${TARGET_BUILD_DIR}/${EXECUTABLE_PATH}"
+            if [[ -d "${CMP_BENCH_PREBUILT_EXEC}.dSYM" ]]; then
+              rm -rf "${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}"
+              cp -R "${CMP_BENCH_PREBUILT_EXEC}.dSYM" "${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}"
+            fi
+            exit 0
+          fi
+          export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home)}"
+          cd "${REPO_ROOT}"
+          ./gradlew --console=plain --no-scan \
+            --init-script "${REPO_ROOT}/CMP-11262/bench/include-bench.init.gradle" \
+            :cmp11262-bench:packForXcode
+    settings:
+      base:
+        PRODUCT_NAME: MetalBench
+        PRODUCT_BUNDLE_IDENTIFIER: org.jetbrains.compose.cmp11262.metalbench
+        GENERATE_INFOPLIST_FILE: "NO"
+        INFOPLIST_FILE: "%@BENCH_DIR@%/ios/Info.plist"
+schemes:
+  MetalBench-Hybrid:
+    build:
+      targets:
+        MetalBench: all
+    run:
+      config: Debug
+      environmentVariables:
+        - variable: CMP_METAL_MODE
+          value: hybrid
+          isEnabled: true
+    profile:
+      config: Release
+      environmentVariables:
+        - variable: CMP_METAL_MODE
+          value: hybrid
+          isEnabled: true
+  MetalBench-Surface:
+    build:
+      targets:
+        MetalBench: all
+    run:
+      config: Debug
+      environmentVariables:
+        - variable: CMP_METAL_MODE
+          value: surface
+          isEnabled: true
+    profile:
+      config: Release
+      environmentVariables:
+        - variable: CMP_METAL_MODE
+          value: surface
+          isEnabled: true
+  MetalBench-Legacy:
+    build:
+      targets:
+        MetalBench: all
+    run:
+      config: Debug
+      environmentVariables:
+        - variable: CMP_METAL_MODE
+          value: legacy
+          isEnabled: true
+    profile:
+      config: Release
+      environmentVariables:
+        - variable: CMP_METAL_MODE
+          value: legacy
+          isEnabled: true

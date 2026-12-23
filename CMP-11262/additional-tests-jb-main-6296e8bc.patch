@@ -1,0 +1,1395 @@
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRecovery.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRecovery.ios.kt
+index bc7d1da0574..ee3d4a33138 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRecovery.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRecovery.ios.kt
+@@ -116,6 +116,7 @@ internal object PendingForegroundContextDisposal {
+         val pending = entries.toList()
+         entries.clear()
+         pending.forEach { (context, queue) ->
++            reviewDeferredForegroundContextCloses.incrementAndGet()
+             context.close()
+             CachedMetalCommandQueue.release(queue)
+         }
+@@ -145,10 +146,14 @@ internal class HybridMetalContextLifecycle(
+             hasGpuContextFlag.value = true
+         }
+ 
+-    fun closeNow() {
++    fun closeNow(isInBackground: Boolean = false) {
+         val ctx = context ?: return
+         context = null
+         hasGpuContextFlag.value = false
++        reviewContextCloses.incrementAndGet()
++        if (isInBackground || (NSThread.isMainThread && isApplicationInBackground())) {
++            reviewBgContextCloses.incrementAndGet()
++        }
+         ctx.close()
+     }
+ 
+@@ -175,9 +180,11 @@ internal class HybridMetalContextLifecycle(
+         val appInBackground = isApplicationInBackground()
+         var releaseNow = false
+         var deferUntilForeground = false
++        var wasInBackground = false
+         stateCondition.doLocked {
++            wasInBackground = isInBackgroundLocked() || appInBackground
+             if (!hasInflightLocked()) {
+-                if ((isInBackgroundLocked() || appInBackground) &&
++                if (wasInBackground &&
+                     needsContextResetLocked() &&
+                     deferredContext != null
+                 ) {
+@@ -193,7 +200,13 @@ internal class HybridMetalContextLifecycle(
+         }
+         when {
+             releaseNow -> {
+-                deferredContext?.close()
++                if (deferredContext != null) {
++                    reviewContextCloses.incrementAndGet()
++                    if (wasInBackground) {
++                        reviewBgContextCloses.incrementAndGet()
++                    }
++                    deferredContext.close()
++                }
+                 CachedMetalCommandQueue.release(queue)
+             }
+             deferUntilForeground -> {
+@@ -218,7 +231,13 @@ internal class HybridMetalContextLifecycle(
+                 if (shouldGuardBackgroundClose && ctx != null && q != null && isApplicationInBackground()) {
+                     PendingForegroundContextDisposal.enqueue(ctx, q)
+                 } else {
+-                    ctx?.close()
++                    if (ctx != null) {
++                        reviewContextCloses.incrementAndGet()
++                        if (isApplicationInBackground()) {
++                            reviewBgContextCloses.incrementAndGet()
++                        }
++                        ctx.close()
++                    }
+                     if (q != null) CachedMetalCommandQueue.release(q)
+                 }
+             }
+diff --git a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+index 9c0ac9d1e4c..03b8392bf71 100644
+--- a/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
++++ b/compose/ui/ui/src/iosMain/kotlin/androidx/compose/ui/window/HybridMetalRedrawer.ios.kt
+@@ -325,6 +325,8 @@ internal class HybridMetalRedrawer(
+         return waitForInflightCommandBuffers()
+     }
+ 
++    internal fun reviewWaitForWorker() { dispatch_sync(renderingQueue) {} }
++
+     private fun attachHandlersAndCommitCommandBuffer(
+         commandBuffer: MTLCommandBufferProtocol,
+         frameId: Int,
+@@ -335,7 +337,12 @@ internal class HybridMetalRedrawer(
+             commandBuffer.addScheduledHandler { resolveFrame(frameId) }
+         }
+         commandBuffer.addCompletedHandler { buffer ->
+-            val hadError = buffer?.status == MTLCommandBufferStatusError
++            val simulatedAsyncError = resolveOnSchedule && reviewConsumeAsyncCmdBufferError()
++            if (simulatedAsyncError) {
++                reviewAsyncCompletionErrors.incrementAndGet()
++            }
++            val hadError = buffer?.status == MTLCommandBufferStatusError || simulatedAsyncError ||
++                (!resolveOnSchedule && reviewLateSyncError.value)
+             onInflightCommandBufferFinished(
+                 hadError = hadError,
+                 completedSuccessfully = !hadError,
+@@ -343,6 +350,7 @@ internal class HybridMetalRedrawer(
+                 isSyncDraw = isSyncDraw,
+             )
+         }
++        reviewGpuCommits.incrementAndGet()
+         commandBuffer.commit()
+     }
+ 
+@@ -460,10 +468,11 @@ internal class HybridMetalRedrawer(
+             if (!drainedAfterRace) return false
+         }
+         val appInBackground = isApplicationInBackground()
++        val inBackground = stateCondition.doLocked { isInBackground || appInBackground }
+         if (stateCondition.doLocked { (isInBackground || appInBackground) && needsContextReset }) {
+             return true
+         }
+-        contextLifecycle.closeNow()
++        contextLifecycle.closeNow(isInBackground = inBackground)
+         stateCondition.doLocked { needsContextReset = false }
+         resourceReleaseCount++
+         return true
+@@ -641,7 +650,15 @@ internal class HybridMetalRedrawer(
+         frameId: Int,
+     ) = autoreleasepool {
+         val drawable = try {
+-            trace("MetalRedrawer:draw:nextDrawable") { metalDrawablesHandler.nextDrawable() }
++            trace("MetalRedrawer:draw:nextDrawable") {
++                if (reviewOmitDrawable.value) {
++                    reviewFailedDraws.incrementAndGet()
++                    println("FAULT nextDrawable=nil, main=" + NSThread.isMainThread)
++                    null
++                } else {
++                    metalDrawablesHandler.nextDrawable()
++                }
++            }
+         } catch (t: Throwable) {
+             picture.close()
+             resolveFrame(frameId)
+@@ -690,7 +707,7 @@ internal class HybridMetalRedrawer(
+             }
+ 
+             // Allocate before context.submit() so a null commandBuffer leaves no untracked GPU work.
+-            val commandBuffer = queue.commandBuffer()
++            val commandBuffer = if (reviewNullCommandBuffer.value) null else queue.commandBuffer()
+             if (commandBuffer == null) {
+                 shouldRetry = true
+                 return
+@@ -713,11 +730,21 @@ internal class HybridMetalRedrawer(
+                 surface = skiaSurface
+ 
+                 trace("MetalRedrawer:draw:encodeAndPresent") {
++                    if (transacted) {
++                        reviewTransactedDraws.incrementAndGet()
++                    } else {
++                        reviewAsyncDraws.incrementAndGet()
++                        reviewAsyncDrawIntoSurface.incrementAndGet()
++                    }
+                     drewIntoSurface = true
+                     skiaSurface.canvas.drawPicture(picture)
+                     picture.close()
+                     pictureClosed = true
++                    if (transacted && reviewForceDrawPictureThrowOnce.compareAndSet(true, false)) {
++                        throw IllegalStateException("Injected drawPicture failure before submit")
++                    }
+ 
++                    reviewGpuSubmits.incrementAndGet()
+                     gpuContext.submit()
+                     drewIntoSurface = false
+                     skiaSurface.close()
+@@ -744,7 +771,8 @@ internal class HybridMetalRedrawer(
+                     committed = true
+ 
+                     trace("MetalRedrawer:draw:waitTransaction") { commandBuffer.waitUntilScheduled() }
+-                    if (commandBuffer.status == MTLCommandBufferStatusError) {
++                    val simulatedError = reviewConsumeTransactedCmdBufferError()
++                    if (commandBuffer.status == MTLCommandBufferStatusError || simulatedError) {
+                         retryController.markErrorFrameHandled(frameId)
+                         stateCondition.doLocked {
+                             needsRedrawFlag = true
+@@ -756,6 +784,7 @@ internal class HybridMetalRedrawer(
+ 
+                     val toPresent = ownedDrawable!!
+                     ownedDrawable = null
++                    reviewPresentCalls.incrementAndGet()
+                     metalDrawablesHandler.presentDrawable(toPresent)
+                     presented = true
+                     if (!waitUntilCompletion) {
+@@ -772,7 +801,7 @@ internal class HybridMetalRedrawer(
+ 
+                     if (waitUntilCompletion) {
+                         trace("MetalRedrawer:draw:waitUntilCompleted") { commandBuffer.waitUntilCompleted() }
+-                        if (commandBuffer.status == MTLCommandBufferStatusError) {
++                        if (commandBuffer.status == MTLCommandBufferStatusError || reviewLateSyncError.value) {
+                             retryController.markPendingSyncRetry()
+                             stateCondition.doLocked {
+                                 needsRedrawFlag = true
+@@ -784,6 +813,12 @@ internal class HybridMetalRedrawer(
+                     }
+                 }
+             } else {
++                if (reviewPauseBeforeAsyncSubmitLock.value) {
++                    reviewAsyncReachedPreSubmitPause.value = true
++                    while (reviewPauseBeforeAsyncSubmitLock.value) {
++                        NSThread.sleepForTimeInterval(0.002)
++                    }
++                }
+                 // Serialize async context reset, Skia encoding, and Metal submission against
+                 // setInBackground(true) and setAttachedToWindow(false) so aborted frames never
+                 // record unflushed GrOpsTasks into GpuContext.
+@@ -952,7 +987,13 @@ internal class HybridMetalRedrawer(
+             }
+ 
+             val drawable = trace("MetalRedrawer:draw:nextDrawable") {
+-                metalDrawablesHandler.nextDrawable()
++                if (reviewOmitDrawable.value) {
++                    reviewFailedDraws.incrementAndGet()
++                    println("FAULT nextDrawable=nil, main=" + NSThread.isMainThread)
++                    null
++                } else {
++                    metalDrawablesHandler.nextDrawable()
++                }
+             }
+             if (drawable == null) {
+                 shouldRetry = true
+@@ -1001,3 +1042,40 @@ internal class HybridMetalRedrawer(
+         private const val MAX_INFLIGHT_ASYNC_FRAMES = 2
+     }
+ }
++
++internal val reviewOmitDrawable = atomic(false)
++internal val reviewFailedDraws = atomic(0)
++internal val reviewNullCommandBuffer = atomic(false)
++internal val reviewGpuSubmits = atomic(0)
++internal val reviewGpuCommits = atomic(0)
++internal val reviewAsyncDraws = atomic(0)
++internal val reviewTransactedDraws = atomic(0)
++internal val reviewPresentCalls = atomic(0)
++internal val reviewSimulateTransactedCmdBufferErrorCount = atomic(0)
++internal val reviewSimulateAsyncCmdBufferErrorCount = atomic(0)
++internal val reviewAsyncCompletionErrors = atomic(0)
++internal val reviewContextCloses = atomic(0)
++internal val reviewBgContextCloses = atomic(0)
++internal val reviewDeferredForegroundContextCloses = atomic(0)
++internal val reviewAsyncDrawIntoSurface = atomic(0)
++internal val reviewPauseBeforeAsyncSubmitLock = atomic(false)
++internal val reviewAsyncReachedPreSubmitPause = atomic(false)
++internal val reviewForceDrawPictureThrowOnce = atomic(false)
++
++private fun reviewConsumeTransactedCmdBufferError(): Boolean {
++    while (true) {
++        val current = reviewSimulateTransactedCmdBufferErrorCount.value
++        if (current <= 0) return false
++        if (reviewSimulateTransactedCmdBufferErrorCount.compareAndSet(current, current - 1)) return true
++    }
++}
++
++private fun reviewConsumeAsyncCmdBufferError(): Boolean {
++    while (true) {
++        val current = reviewSimulateAsyncCmdBufferErrorCount.value
++        if (current <= 0) return false
++        if (reviewSimulateAsyncCmdBufferErrorCount.compareAndSet(current, current - 1)) return true
++    }
++}
++
++internal val reviewLateSyncError = atomic(false)
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridColdReviewTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridColdReviewTest.kt
+new file mode 100644
+index 00000000000..1d565de0c53
+--- /dev/null
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridColdReviewTest.kt
+@@ -0,0 +1,223 @@
++/*
++ * Copyright 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package androidx.compose.ui.window
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.test.captureScreenshot
++import androidx.compose.ui.test.runUIKitInstrumentedTest
++import androidx.compose.ui.test.utils.forEachSampledPixel
++import androidx.compose.ui.uikit.utils.CMPMetalLayer
++import androidx.compose.ui.viewinterop.InteropSyncTransaction
++import kotlin.test.AfterTest
++import kotlin.test.BeforeTest
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertTrue
++import kotlinx.cinterop.ExperimentalForeignApi
++import kotlinx.cinterop.useContents
++import platform.CoreGraphics.CGRectMake
++import platform.QuartzCore.CAMetalLayer
++import platform.UIKit.UIView
++import platform.UIKit.UIViewController
++import platform.UIKit.addChildViewController
++import platform.UIKit.didMoveToParentViewController
++import platform.UIKit.traitOverrides
++
++@OptIn(ExperimentalForeignApi::class)
++class HybridColdReviewTest {
++    private var previous: MetalRenderingMode? = null
++
++    @BeforeTest
++    fun setUp() {
++        previous = metalRenderingModeOverride
++        metalRenderingModeOverride = MetalRenderingMode.Hybrid
++    }
++
++    @AfterTest
++    fun tearDown() {
++        reviewPauseBeforeAsyncSubmitLock.value = false
++        reviewLateSyncError.value = false
++        metalRenderingModeOverride = previous
++    }
++
++    private fun UIView.metalView(): HybridMetalView? =
++        this as? HybridMetalView ?: subviews.firstNotNullOfOrNull { (it as UIView).metalView() }
++
++    @Test
++    fun scaleOverrideKeepsRightHalfVisible() = runUIKitInstrumentedTest(useHostingView = true) {
++        lateinit var child: UIViewController
++        var sceneWidth = 0f
++        setupWindow {
++            val host = UIViewController()
++            child = createViewControllerHostingCompose {
++                Box(Modifier.fillMaxSize().drawBehind {
++                    sceneWidth = size.width
++                    drawRect(Color.Red)
++                    drawRect(Color.Blue, topLeft = Offset(size.width / 2f, 0f))
++                })
++            }
++            host.addChildViewController(child)
++            child.view.setFrame(host.view.bounds)
++            host.view.addSubview(child.view)
++            child.didMoveToParentViewController(host)
++            host
++        }
++        val view = checkNotNull(child.view.metalView())
++        val layer = view.layer as CAMetalLayer
++        fun blueCount(): Int {
++            var blue = 0
++            var red = 0
++            checkNotNull(captureScreenshot()).forEachSampledPixel(maxSamples = 200) { _, _, pixel ->
++                if (pixel.blue > 0.8f && pixel.red < 0.2f) blue++
++                if (pixel.red > 0.8f && pixel.blue < 0.2f) red++
++            }
++            val width = layer.drawableSize.useContents { width }
++            println("COLD scale trait=${view.traitCollection.displayScale} layer=${layer.contentsScale} scene=$sceneWidth tex=$width red=$red blue=$blue")
++            return blue
++        }
++        val before = blueCount()
++        assertTrue(before > 40)
++        child.traitOverrides.setDisplayScale(1.0)
++        child.view.layoutIfNeeded()
++        waitUntil("Child should receive the new trait") { view.traitCollection.displayScale == 1.0 }
++        waitForIdle()
++        assertTrue(blueCount() >= before - 3, "The right half disappeared on a scale override")
++    }
++
++    @Test
++    fun surfaceDetachmentResolvesPendingFrame() = runUIKitInstrumentedTest(useHostingView = true) {
++        metalRenderingModeOverride = MetalRenderingMode.Surface
++        val host = UIViewController()
++        setupWindow { host }
++        val container = ComposeContainerView(true, false)
++        val view = SurfaceMetalView({ InteropSyncTransaction.Empty }) { it.clear(org.jetbrains.skia.Color.RED) }
++        container.updateMetalView(view.holder)
++        container.setFrame(CGRectMake(0.0, 0.0, 150.0, 150.0))
++        host.view.addSubview(container)
++        try {
++            container.layoutIfNeeded()
++            waitForIdle()
++            view.redrawer.render(false)
++            assertTrue(view.redrawer.hasInvalidations)
++            container.removeFromSuperview()
++            val pending = view.redrawer.hasInvalidations
++            println("COLD surface detached=${view.window == null} pending=$pending")
++            assertFalse(pending, "Surface detach left a pending frame")
++        } finally {
++            view.redrawer.awaitRenderingCompletion()
++            container.updateMetalView(null)
++        }
++    }
++
++    @Test
++    fun detachAndReattachBeforeSubmitDoesNotCommitCancelledFrame() = runUIKitInstrumentedTest(useHostingView = true) {
++        val host = UIViewController()
++        setupWindow { host }
++        val container = ComposeContainerView(true, false)
++        val view = HybridMetalView({ InteropSyncTransaction.Empty }, { false }) { it.clear(org.jetbrains.skia.Color.RED) }
++        container.updateMetalView(view.holder)
++        container.setFrame(CGRectMake(0.0, 0.0, 150.0, 150.0))
++        host.view.addSubview(container)
++        try {
++            container.layoutIfNeeded()
++            waitForIdle()
++            view.redrawer.render(true)
++            reviewAsyncReachedPreSubmitPause.value = false
++            reviewPauseBeforeAsyncSubmitLock.value = true
++            view.redrawer.render(false)
++            waitUntil("Async frame blocked before submit") { reviewAsyncReachedPreSubmitPause.value }
++            val start = reviewGpuCommits.value
++            container.removeFromSuperview()
++            assertFalse(view.redrawer.hasInvalidations)
++            host.view.addSubview(container)
++            reviewPauseBeforeAsyncSubmitLock.value = false
++            view.redrawer.reviewWaitForWorker()
++            val commits = reviewGpuCommits.value - start
++            println("COLD reattach commits=$commits pending=${view.redrawer.hasInvalidations} needsRedraw=${view.redrawer.needsRedraw}")
++            assertEquals(0, commits, "Old frame committed after reattachment without a new render")
++        } finally {
++            reviewPauseBeforeAsyncSubmitLock.value = false
++            container.removeFromSuperview()
++            container.updateMetalView(null)
++        }
++    }
++
++    @Test
++    fun surfaceReattachAfterDrawableExhaustion() = runUIKitInstrumentedTest(useHostingView = true) {
++        metalRenderingModeOverride = MetalRenderingMode.Surface
++        val host = UIViewController()
++        val compose = createComposeHostingView {
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Red) })
++        }
++        appDelegate.setUpWindow(host)
++        compose.setFrame(CGRectMake(0.0, 0.0, 150.0, 150.0))
++        host.view.addSubview(compose)
++        waitForIdle()
++        fun UIView.findSurface(): SurfaceMetalView? =
++            this as? SurfaceMetalView ?: subviews.firstNotNullOfOrNull { (it as UIView).findSurface() }
++        val view = checkNotNull(compose.findSurface())
++        val layer = view.layer as CMPMetalLayer
++        layer.disableDrawableAcquisitionRetries = true
++        val held = List(3) { layer.nextDrawable() }.filterNotNull()
++        check(held.isNotEmpty())
++        try {
++            check(layer.nextDrawable() == null)
++            view.redrawer.render(true)
++            check(view.redrawer.hasInvalidations)
++            compose.removeFromSuperview()
++            val pendingOnDetach = view.redrawer.hasInvalidations
++            host.view.addSubview(compose)
++            held.forEach { layer.releaseDrawable(it) }
++            layer.disableDrawableAcquisitionRetries = false
++            delay(650)
++            println("COLD exhausted held=${held.size} detachedPending=$pendingOnDetach pendingAfter650=${view.redrawer.hasInvalidations}")
++            assertFalse(view.redrawer.hasInvalidations, "Pending Surface frame after same-window reattachment")
++        } finally {
++            layer.disableDrawableAcquisitionRetries = false
++            view.redrawer.awaitRenderingCompletion()
++            compose.removeFromSuperview()
++        }
++    }
++
++    @Test
++    fun syncCompletionErrorPreservesSyncRetry() = runUIKitInstrumentedTest(useHostingView = true) {
++        setContent { Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Blue) }) }
++        waitForIdle()
++        val view = checkNotNull(viewController.view.metalView())
++        val sync = view.redrawer.synchronousRenderCount
++        val async = reviewAsyncDraws.value
++        val commits = reviewGpuCommits.value
++        reviewLateSyncError.value = true
++        try {
++            view.redrawer.render(true)
++            assertTrue(view.redrawer.needsRedraw)
++        } finally {
++            reviewLateSyncError.value = false
++        }
++        waitUntil("Retry committed") { reviewGpuCommits.value >= commits + 2 }
++        waitForIdle()
++        val syncDelta = view.redrawer.synchronousRenderCount - sync
++        println("COLD completion error sync=$syncDelta async=${reviewAsyncDraws.value - async} commits=${reviewGpuCommits.value - commits}")
++        assertEquals(2, syncDelta, "A sync draw failed at completion and retried asynchronously")
++    }
++}
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalDiagnosticAdversarialTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalDiagnosticAdversarialTest.kt
+new file mode 100644
+index 00000000000..e726887f104
+--- /dev/null
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalDiagnosticAdversarialTest.kt
+@@ -0,0 +1,676 @@
++/*
++ * Copyright 2026 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package androidx.compose.ui.window
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.size
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.test.captureScreenshot
++import androidx.compose.ui.test.findLayersViewController
++import androidx.compose.ui.test.runUIKitInstrumentedTest
++import androidx.compose.ui.test.utils.forEachSampledPixel
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.viewinterop.InteropMutableTransaction
++import androidx.compose.ui.viewinterop.InteropSyncTransaction
++import androidx.compose.ui.viewinterop.UIKitView
++import kotlin.test.AfterTest
++import kotlin.test.BeforeTest
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFailsWith
++import kotlin.test.assertFalse
++import kotlin.test.assertNotNull
++import kotlin.test.assertTrue
++import kotlinx.cinterop.ExperimentalForeignApi
++import platform.CoreGraphics.CGRectMake
++import platform.Foundation.NSNotificationCenter
++import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
++import platform.UIKit.UIColor
++import platform.UIKit.UISceneDidEnterBackgroundNotification
++import platform.UIKit.UISceneWillEnterForegroundNotification
++import platform.UIKit.UIView
++import platform.UIKit.UIViewController
++
++@OptIn(ExperimentalForeignApi::class)
++class HybridMetalDiagnosticAdversarialTest {
++    private var previousModeOverride: MetalRenderingMode? = null
++
++    @BeforeTest
++    fun setUpHybridMode() {
++        previousModeOverride = metalRenderingModeOverride
++        metalRenderingModeOverride = MetalRenderingMode.Hybrid
++        resetFaultHooks()
++    }
++
++    @AfterTest
++    fun tearDownHybridMode() {
++        resetFaultHooks()
++        metalRenderingModeOverride = previousModeOverride
++    }
++
++    private fun resetFaultHooks() {
++        reviewOmitDrawable.value = false
++        reviewNullCommandBuffer.value = false
++        reviewSimulateTransactedCmdBufferErrorCount.value = 0
++        reviewSimulateAsyncCmdBufferErrorCount.value = 0
++        reviewPauseBeforeAsyncSubmitLock.value = false
++        reviewAsyncReachedPreSubmitPause.value = false
++        reviewForceDrawPictureThrowOnce.value = false
++    }
++
++    private fun UIView.findHybridMetalView(): HybridMetalView? =
++        this as? HybridMetalView
++            ?: subviews.firstNotNullOfOrNull { (it as UIView).findHybridMetalView() }
++
++    // I3 / Reviewer #2 / BFS M06/M07: Zero GPU submits or commits while backgrounded; clean resume.
++    @Test
++    fun testNoGpuSubmissionWhileBackgrounded() = runUIKitInstrumentedTest {
++        var color by mutableStateOf(Color.Red)
++        setContent {
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(color) })
++        }
++        waitForIdle()
++
++        val metal = checkNotNull(viewController.view.findHybridMetalView())
++        val parent = checkNotNull(metal.superview)
++        val scene = checkNotNull(metal.window?.windowScene)
++        val center = NSNotificationCenter.defaultCenter
++
++        center.postNotificationName(UISceneDidEnterBackgroundNotification, `object` = scene)
++        delay(50)
++
++        val submitsBefore = reviewGpuSubmits.value
++        val commitsBefore = reviewGpuCommits.value
++
++        color = Color.Blue
++        parent.setNeedsDisplay()
++        metal.redrawer.render(waitUntilCompletion = false)
++        metal.redrawer.render(waitUntilCompletion = true)
++        delay(80)
++
++        val bgSubmits = reviewGpuSubmits.value - submitsBefore
++        val bgCommits = reviewGpuCommits.value - commitsBefore
++        println("DIAG_BG bgSubmits=$bgSubmits bgCommits=$bgCommits needsRedraw=${metal.redrawer.needsRedraw}")
++
++        center.postNotificationName(UISceneWillEnterForegroundNotification, `object` = scene)
++        delay(120)
++        waitForIdle()
++
++        assertEquals(0, bgSubmits, "I3: GPU context.submit() called $bgSubmits times in background")
++        assertEquals(0, bgCommits, "I3: MTLCommandBuffer.commit() called $bgCommits times in background")
++
++        var blue = 0
++        var total = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++            total++
++            if (c.blue > 0.8f && c.red < 0.2f) blue++
++        }
++        assertTrue(total > 0 && blue == total, "I3: Foreground recovery failed ($blue/$total blue)")
++    }
++
++    // I4 / Reviewer #3 / BFS M11: Nil drawable enters retry -> bounds collapse to 0x0 ->
++    // retries must converge hasInvalidations to false (never hang) and recover on restore.
++    @Test
++    fun testRetryBoundsCollapseDoesNotHangHasInvalidations() =
++        runUIKitInstrumentedTest(useHostingView = true) {
++            var color by mutableStateOf(Color.Red)
++            var drawnSize = Size.Zero
++            var drawnColor = Color.Unspecified
++            val composeView = createComposeHostingView {
++                Box(
++                    Modifier
++                        .fillMaxSize()
++                        .drawBehind {
++                            drawnSize = size
++                            drawnColor = color
++                            drawRect(color)
++                        }
++                )
++            }
++            val host = UIViewController()
++            appDelegate.setUpWindow(host)
++            val fullFrame = CGRectMake(0.0, 0.0, 300.0, 400.0)
++            composeView.setFrame(fullFrame)
++            host.view.addSubview(composeView)
++            waitForIdle()
++
++            val metal = checkNotNull(composeView.findHybridMetalView())
++            reviewFailedDraws.value = 0
++            reviewOmitDrawable.value = true
++            try {
++                color = Color.Blue
++                waitUntil("Nil drawable fault hit") { reviewFailedDraws.value > 0 }
++                composeView.setFrame(CGRectMake(0.0, 0.0, 0.0, 0.0))
++                composeView.layoutIfNeeded()
++                waitUntil(
++                    "I4/M11: hasInvalidations must converge to false while 0x0 with nil drawables",
++                    timeoutMillis = 1_000,
++                ) {
++                    !metal.redrawer.hasInvalidations
++                }
++            } finally {
++                reviewOmitDrawable.value = false
++            }
++            println("DIAG_M11 hasInvalidations=${metal.redrawer.hasInvalidations} needsRedraw=${metal.redrawer.needsRedraw}")
++
++            drawnSize = Size.Zero
++            drawnColor = Color.Unspecified
++            composeView.setFrame(fullFrame)
++            composeView.layoutIfNeeded()
++            waitUntil("I4/M11: Restored 300x400 Blue frame drawn after size transition") {
++                drawnColor == Color.Blue && drawnSize.width > 100f && drawnSize.height > 100f
++            }
++            waitForIdle()
++
++            var blue = 0
++            var total = 0
++            captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++                total++
++                if (c.blue > 0.8f && c.red < 0.2f) blue++
++            }
++            composeView.removeFromSuperview()
++            assertTrue(total > 0 && blue > 0, "I4/M11: Blue frame must render after restoring from 0x0")
++        }
++
++    // I1 / I7 / BFS M12: Exhausting MAX_RETRY_COUNT on v=1 must NOT starve a fresh invalidation v=2.
++    @Test
++    fun testStaleRetryCountDoesNotStarveFreshInvalidation() = runUIKitInstrumentedTest {
++        var step by mutableIntStateOf(0)
++        setContent {
++            val c = when (step) {
++                0 -> Color.Red
++                1 -> Color.Yellow
++                else -> Color.Blue
++            }
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(c) })
++        }
++        waitForIdle()
++
++        val metal = checkNotNull(viewController.view.findHybridMetalView())
++        reviewFailedDraws.value = 0
++        reviewOmitDrawable.value = true
++        try {
++            step = 1
++            waitUntil("Retry budget exhausted on v=1", timeoutMillis = 3_000) {
++                !metal.redrawer.hasInvalidations && reviewFailedDraws.value >= 6
++            }
++            val failuresAtV2 = reviewFailedDraws.value
++            step = 2
++            waitUntil("1 nil draw hit on v=2", timeoutMillis = 1_000) {
++                reviewFailedDraws.value > failuresAtV2
++            }
++        } finally {
++            reviewOmitDrawable.value = false
++        }
++
++        delay(250)
++        waitForIdle()
++
++        var blue = 0
++        var total = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++            total++
++            if (c.blue > 0.8f && c.red < 0.2f) blue++
++        }
++        println("DIAG_M12 blue=$blue total=$total needsRedraw=${metal.redrawer.needsRedraw}")
++        assertTrue(
++            total > 0 && blue == total,
++            "I1/I7/M12: Fresh invalidation v=2 was starved by stale retryCount ($blue/$total blue)",
++        )
++    }
++
++    // I6 / BFS M24: Failed synchronous draw retries on the transacted path, never falling back to async.
++    @Test
++    fun testFailedSyncDrawRetriesOnTransactedPath() = runUIKitInstrumentedTest {
++        var color by mutableStateOf(Color.Red)
++        setContent {
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(color) })
++        }
++        color = Color.Green
++        waitForIdle()
++        delay(50)
++
++        val metal = checkNotNull(viewController.view.findHybridMetalView())
++        reviewFailedDraws.value = 0
++        val asyncBefore = reviewAsyncDraws.value
++        val transactedBefore = reviewTransactedDraws.value
++
++        reviewOmitDrawable.value = true
++        try {
++            color = Color.Blue
++            metal.redrawer.render(waitUntilCompletion = true)
++            assertTrue(reviewFailedDraws.value > 0, "Expected nil drawable on sync render")
++        } finally {
++            reviewOmitDrawable.value = false
++        }
++
++        delay(120)
++        waitForIdle()
++
++        val asyncDelta = reviewAsyncDraws.value - asyncBefore
++        val transactedDelta = reviewTransactedDraws.value - transactedBefore
++        println("DIAG_M24 asyncDelta=$asyncDelta transactedDelta=$transactedDelta")
++        assertTrue(
++            transactedDelta >= 1 && asyncDelta == 0,
++            "I6/M24: Failed sync draw retried on async path (asyncDelta=$asyncDelta, transactedDelta=$transactedDelta)",
++        )
++    }
++
++    // Reviewer #7 & #12: Off-window ComposeLayersViewController (dismissed Dialog, not disposed)
++    // keeps GpuContext warm past 500ms; UIApplicationDidReceiveMemoryWarningNotification releases it.
++    @Test
++    fun testOffWindow500msPreservesGpuContextWhileMemoryWarningReleasesIt() =
++        runUIKitInstrumentedTest {
++            var showDialog by mutableStateOf(true)
++            setContent {
++                Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Blue) })
++                if (showDialog) {
++                    Dialog(
++                        onDismissRequest = {},
++                        properties = DialogProperties(
++                            usePlatformDefaultWidth = false,
++                            usePlatformInsets = false,
++                            scrimColor = Color.Transparent,
++                        )
++                    ) {
++                        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Red) })
++                    }
++                }
++            }
++            waitForIdle()
++
++            val layersMetal = assertNotNull(appDelegate.findLayersViewController().metalView.view as? HybridMetalView)
++            assertTrue(layersMetal.redrawer.hasGpuContext, "Precondition: visible dialog must have GpuContext")
++
++            // Dismiss dialog (detaches layers view WITHOUT disposing it) and wait past 500ms off-window timer.
++            showDialog = false
++            waitUntil("Layers view detached") { layersMetal.window == null }
++            delay(650)
++            val hasContextAfter650ms = layersMetal.redrawer.hasGpuContext
++
++            // Memory warning while off-window must release GpuContext.
++            NSNotificationCenter.defaultCenter.postNotificationName(
++                UIApplicationDidReceiveMemoryWarningNotification,
++                `object` = null,
++            )
++            delay(50)
++            val hasContextAfterMemWarn = layersMetal.redrawer.hasGpuContext
++            println("DIAG_P1_7 hasContextAfter650ms=$hasContextAfter650ms hasContextAfterMemWarn=$hasContextAfterMemWarn")
++
++            assertTrue(hasContextAfter650ms, "Reviewer #7: Off-window detach must keep GpuContext warm past 500ms")
++            assertFalse(hasContextAfterMemWarn, "Reviewer #12: Memory warning while off-window must release GpuContext")
++        }
++
++    // I3 / I8 / BFS M23: Null queue.commandBuffer() must submit ZERO orphan Skia GPU work.
++    @Test
++    fun testNullCommandBufferDoesNotSubmitOrphanSkiaWork() {
++        val view = HybridMetalView({ InteropSyncTransaction.Empty }, { false }) {
++            it.clear(org.jetbrains.skia.Color.RED)
++        }
++        try {
++            view.setFrame(CGRectMake(0.0, 0.0, 64.0, 64.0))
++            view.redrawer.setAttachedToWindow(true)
++
++            val submitsBefore = reviewGpuSubmits.value
++            reviewNullCommandBuffer.value = true
++            try {
++                view.redrawer.render(waitUntilCompletion = true)
++            } finally {
++                reviewNullCommandBuffer.value = false
++            }
++            val submitsOnNullCb = reviewGpuSubmits.value - submitsBefore
++            println("DIAG_M23 submitsOnNullCb=$submitsOnNullCb")
++            assertEquals(
++                0,
++                submitsOnNullCb,
++                "I3/I8/M23: context.submit() ran ($submitsOnNullCb times) when commandBuffer was null",
++            )
++        } finally {
++            view.dispose()
++        }
++    }
++
++    // Carbon #62 P0 #1: Detached view (window == null) still receives scene background notification
++    // via lastWindowScene and performs zero background GPU submits/commits.
++    @Test
++    fun testDetachedViewBackgroundNotificationProducesZeroBgGpuSubmits() =
++        runUIKitInstrumentedTest(useHostingView = true) {
++            var color by mutableStateOf(Color.Red)
++            val composeView = createComposeHostingView {
++                Box(Modifier.fillMaxSize().drawBehind { drawRect(color) })
++            }
++            val host = UIViewController()
++            appDelegate.setUpWindow(host)
++            val fullFrame = CGRectMake(0.0, 0.0, 300.0, 400.0)
++            composeView.setFrame(fullFrame)
++            host.view.addSubview(composeView)
++            waitForIdle()
++
++            val metal = checkNotNull(composeView.findHybridMetalView())
++            val scene = checkNotNull(host.view.window?.windowScene)
++            val center = NSNotificationCenter.defaultCenter
++
++            // Detach while keeping view alive (same lifecycle as hidden ComposeLayersViewController or 500ms pop delay).
++            composeView.removeFromSuperview()
++            assertEquals(null, metal.window, "Precondition: view must be detached")
++
++            // Scene enters background while view is detached.
++            center.postNotificationName(UISceneDidEnterBackgroundNotification, `object` = scene)
++            delay(50)
++
++            val submitsBefore = reviewGpuSubmits.value
++            val commitsBefore = reviewGpuCommits.value
++
++            color = Color.Blue
++            metal.redrawer.render(waitUntilCompletion = false)
++            metal.redrawer.render(waitUntilCompletion = true)
++            delay(80)
++
++            val bgSubmits = reviewGpuSubmits.value - submitsBefore
++            val bgCommits = reviewGpuCommits.value - commitsBefore
++            val needsRedrawAfterBg = metal.redrawer.needsRedraw
++
++            // Return to foreground and reattach: Blue frame must recover cleanly.
++            center.postNotificationName(UISceneWillEnterForegroundNotification, `object` = scene)
++            host.view.addSubview(composeView)
++            delay(120)
++            waitForIdle()
++
++            var blue = 0
++            var total = 0
++            captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++                total++
++                if (c.blue > 0.8f && c.red < 0.2f) blue++
++            }
++            println("DIAG_CARBON_62_P0_1 bgSubmits=$bgSubmits bgCommits=$bgCommits needsRedraw=$needsRedrawAfterBg blue=$blue/$total")
++
++            composeView.removeFromSuperview()
++            assertEquals(0, bgSubmits, "#62 P0 #1: Detached backgrounded view submitted GPU work ($bgSubmits)")
++            assertEquals(0, bgCommits, "#62 P0 #1: Detached backgrounded view committed Metal buffer ($bgCommits)")
++            assertTrue(needsRedrawAfterBg, "#62 P0 #1: Backgrounded render must mark needsRedraw")
++            assertTrue(total > 0 && blue > 0, "#62 P0 #1: Foreground reattach failed to recover Blue ($blue/$total)")
++        }
++
++    // Carbon #63 P0 #1: Repeatedly failing interop frame (where hasPendingFrameSynchronizedUpdates stays true)
++    // must terminate strictly at MAX_RETRY_COUNT (no infinite retry loop) and recover when drawables return.
++    @Test
++    fun testRepeatedlyFailingInteropFrameTerminatesAtMaxRetryCount() = runUIKitInstrumentedTest {
++        var showInterop by mutableStateOf(false)
++        val child = UIView().apply { backgroundColor = UIColor.greenColor }
++        setContent {
++            val bg = if (showInterop) Color.Blue else Color.Red
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(bg) }) {
++                if (showInterop) {
++                    UIKitView(factory = { child }, modifier = Modifier.size(60.dp))
++                }
++            }
++        }
++        waitForIdle()
++
++        val metal = checkNotNull(viewController.view.findHybridMetalView())
++        val parent = checkNotNull(metal.superview)
++
++        reviewFailedDraws.value = 0
++        reviewOmitDrawable.value = true
++        val attemptsAtTermination: Int
++        val attemptsAfterExtraWait: Int
++        val mountedWhileFailing: Boolean
++        try {
++            showInterop = true
++            waitUntil(
++                "#63 P0 #1: Repeatedly failing interop frame must terminate retries instead of looping infinitely",
++                timeoutMillis = 3_000,
++            ) {
++                reviewFailedDraws.value >= 2 && !metal.redrawer.hasInvalidations
++            }
++            attemptsAtTermination = reviewFailedDraws.value
++            mountedWhileFailing = child.window != null
++            delay(250)
++            attemptsAfterExtraWait = reviewFailedDraws.value
++        } finally {
++            reviewOmitDrawable.value = false
++        }
++
++        // Trigger fresh display once drawables are available again and confirm clean recovery.
++        parent.setNeedsDisplay()
++        delay(120)
++        waitForIdle()
++
++        var blue = 0
++        var total = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++            total++
++            if (c.blue > 0.8f && c.red < 0.2f) blue++
++        }
++        println(
++            "DIAG_CARBON_63_P0_1 attempts=$attemptsAtTermination afterExtra=$attemptsAfterExtraWait " +
++                "mountedWhileFailing=$mountedWhileFailing mountedAfter=${child.window != null} blue=$blue/$total"
++        )
++
++        assertTrue(
++            attemptsAtTermination in 6..7,
++            "#63 P0 #1: Expected bounded termination within 1..2 initial + MAX_RETRY_COUNT(5) attempts, got $attemptsAtTermination",
++        )
++        assertEquals(attemptsAtTermination, attemptsAfterExtraWait, "#63 P0 #1: Retries kept firing after budget exhaustion")
++        assertFalse(mountedWhileFailing, "#63 P0 #1: UIKitView must not mount before matching frame presents")
++        assertTrue(child.window != null, "#63 P0 #1: UIKitView failed to mount after recovery")
++        assertTrue(total > 0 && blue * 10 >= 8 * total, "#63 P0 #1: Blue frame failed to recover ($blue/$total)")
++    }
++
++    // Carbon #62 P1 #4: MTLCommandBufferStatusError on transacted path skips presentDrawable and
++    // defers interop transaction while marking needsRedraw; async completion error triggers recovery.
++    @Test
++    fun testCommandBufferErrorSkipsPresentMarksNeedsRedrawAndRecovers() = runUIKitInstrumentedTest {
++        // Part 1: Deterministic transacted-path MTLCommandBufferStatusError on standalone HybridMetalView.
++        var interopCalls = 0
++        val pendingTx = InteropMutableTransaction(isInteropActive = true).apply {
++            scheduleFrameSynchronizedAction { interopCalls++ }
++        }
++        var txConsumed = false
++        val standalone = HybridMetalView(
++            retrieveInteropTransaction = {
++                txConsumed = true
++                pendingTx
++            },
++            needsInteropSync = { !txConsumed },
++        ) { canvas ->
++            canvas.clear(org.jetbrains.skia.Color.BLUE)
++        }
++        val txPresentOnErr: Int
++        val txInteropOnErr: Int
++        val txNeedsRedrawOnErr: Boolean
++        val txPresentOnRecovery: Int
++        val txInteropOnRecovery: Int
++        try {
++            standalone.setFrame(CGRectMake(0.0, 0.0, 64.0, 64.0))
++            standalone.redrawer.setAttachedToWindow(true)
++
++            val presentsBefore = reviewPresentCalls.value
++            reviewSimulateTransactedCmdBufferErrorCount.value = 1
++            standalone.redrawer.render(waitUntilCompletion = true)
++
++            txPresentOnErr = reviewPresentCalls.value - presentsBefore
++            txInteropOnErr = interopCalls
++            txNeedsRedrawOnErr = standalone.redrawer.needsRedraw
++
++            // Next draw succeeds cleanly: presents once and executes the deferred interop transaction once.
++            standalone.redrawer.render(waitUntilCompletion = true)
++            txPresentOnRecovery = reviewPresentCalls.value - presentsBefore
++            txInteropOnRecovery = interopCalls
++        } finally {
++            standalone.dispose()
++        }
++
++        // Part 2: Async addCompletedHandler MTLCommandBufferStatusError marks needsRedraw + auto-recovers.
++        var color by mutableStateOf(Color.Red)
++        setContent {
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(color) })
++        }
++        waitForIdle()
++
++        val metal = checkNotNull(viewController.view.findHybridMetalView())
++        val errsBefore = reviewAsyncCompletionErrors.value
++        reviewSimulateAsyncCmdBufferErrorCount.value = 1
++        color = Color.Blue
++        waitUntil("#62 P1 #4: Simulated async MTLCommandBufferStatusError hit", timeoutMillis = 2_000) {
++            reviewAsyncCompletionErrors.value > errsBefore
++        }
++        delay(200)
++        waitForIdle()
++
++        var blue = 0
++        var total = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++            total++
++            if (c.blue > 0.8f && c.red < 0.2f) blue++
++        }
++        val asyncErrs = reviewAsyncCompletionErrors.value - errsBefore
++        println(
++            "DIAG_CARBON_62_P1_4 txPresentOnErr=$txPresentOnErr txInteropOnErr=$txInteropOnErr " +
++                "txNeedsRedraw=$txNeedsRedrawOnErr txPresentOnRecovery=$txPresentOnRecovery " +
++                "txInteropOnRecovery=$txInteropOnRecovery asyncErrs=$asyncErrs needsRedraw=${metal.redrawer.needsRedraw} blue=$blue/$total"
++        )
++
++        assertEquals(0, txPresentOnErr, "#62 P1 #4: presentDrawable must be skipped on MTLCommandBufferStatusError")
++        assertEquals(0, txInteropOnErr, "#62 P1 #4: interop transaction must not run when commandBuffer errored")
++        assertTrue(txNeedsRedrawOnErr, "#62 P1 #4: needsRedraw must be true after MTLCommandBufferStatusError")
++        assertEquals(1, txPresentOnRecovery, "#62 P1 #4: Recovery render must present drawable")
++        assertEquals(1, txInteropOnRecovery, "#62 P1 #4: Recovery render must execute deferred interop transaction once")
++        assertTrue(asyncErrs >= 1, "#62 P1 #4: Async completion error path was not exercised")
++        assertFalse(metal.redrawer.needsRedraw, "#62 P1 #4: Async error recovery must clear needsRedraw")
++        assertTrue(total > 0 && blue == total, "#62 P1 #4: Async error recovery failed to render Blue ($blue/$total)")
++    }
++
++    // Carbon #64 P0 #1: Background abort must NOT record unflushed GrOpsTasks into GpuContext and
++    // must NOT invoke GpuContext.close() (~GrDirectContext()) in background during await/memory-warning/dispose.
++    @Test
++    fun testBackgroundAbortDoesNotCommitViaGpuContextClose() = runUIKitInstrumentedTest {
++        // Part 1: Async frame paused right before submitLock -> background -> release -> awaitRenderingCompletion.
++        var color by mutableStateOf(Color.Red)
++        setContent {
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(color) })
++        }
++        waitForIdle()
++        // Wait for initial transacted frame to settle, then move onto async path.
++        color = Color.Yellow
++        waitForIdle()
++
++        val metal = checkNotNull(viewController.view.findHybridMetalView())
++        val parent = checkNotNull(metal.superview)
++
++        reviewAsyncReachedPreSubmitPause.value = false
++        reviewPauseBeforeAsyncSubmitLock.value = true
++        val asyncDrawsInBg: Int
++        val bgSubmits: Int
++        val bgCommits: Int
++        val bgClosesPart1: Int
++        try {
++            color = Color.Green
++            waitUntil("#64 P0 #1: renderingQueue paused before submitLock", timeoutMillis = 2_000) {
++                reviewAsyncReachedPreSubmitPause.value
++            }
++
++            val drawsBefore = reviewAsyncDrawIntoSurface.value
++            val submitsBefore = reviewGpuSubmits.value
++            val commitsBefore = reviewGpuCommits.value
++            val bgClosesBefore = reviewBgContextCloses.value
++
++            // Enter background before releasing renderingQueue into submitLock.
++            metal.redrawer.setInBackground(true)
++            reviewPauseBeforeAsyncSubmitLock.value = false
++            metal.redrawer.awaitRenderingCompletion()
++
++            asyncDrawsInBg = reviewAsyncDrawIntoSurface.value - drawsBefore
++            bgSubmits = reviewGpuSubmits.value - submitsBefore
++            bgCommits = reviewGpuCommits.value - commitsBefore
++            bgClosesPart1 = reviewBgContextCloses.value - bgClosesBefore
++        } finally {
++            reviewPauseBeforeAsyncSubmitLock.value = false
++            metal.redrawer.setInBackground(false)
++        }
++
++        // Part 2: Dirty GpuContext (real unflushed GrOpsTasks via drawPicture throw before submit) ->
++        // background awaitRenderingCompletion + releaseRenderingResources + dispose must NEVER close in background,
++        // and must flush cleanly on foreground notification via PendingForegroundContextDisposal.
++        val dirtyView = HybridMetalView({ InteropSyncTransaction.Empty }, { false }) {
++            it.clear(org.jetbrains.skia.Color.RED)
++        }
++        dirtyView.setFrame(CGRectMake(0.0, 0.0, 64.0, 64.0))
++        dirtyView.redrawer.setAttachedToWindow(true)
++        dirtyView.redrawer.render(waitUntilCompletion = true)
++        assertTrue(dirtyView.redrawer.hasGpuContext, "Precondition: dirtyView has GpuContext")
++
++        reviewForceDrawPictureThrowOnce.value = true
++        assertFailsWith<IllegalStateException> {
++            dirtyView.redrawer.render(waitUntilCompletion = true)
++        }
++
++        val ctxClosesBefore = reviewContextCloses.value
++        val bgClosesBeforePart2 = reviewBgContextCloses.value
++        val deferredFgBefore = reviewDeferredForegroundContextCloses.value
++
++        dirtyView.redrawer.setInBackground(true)
++        dirtyView.redrawer.awaitRenderingCompletion()
++        dirtyView.redrawer.releaseRenderingResources()
++        dirtyView.dispose()
++
++        val closesWhileInBg = reviewContextCloses.value - ctxClosesBefore
++        val bgClosesPart2 = reviewBgContextCloses.value - bgClosesBeforePart2
++
++        // Foreground notification flushes PendingForegroundContextDisposal cleanly.
++        NSNotificationCenter.defaultCenter.postNotificationName(
++            UISceneWillEnterForegroundNotification,
++            `object` = null,
++        )
++        delay(50)
++        val deferredFgCloses = reviewDeferredForegroundContextCloses.value - deferredFgBefore
++
++        // Also recover Part 1 view to Green.
++        parent.setNeedsDisplay()
++        delay(120)
++        waitForIdle()
++        var green = 0
++        var total = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 80) { _, _, c ->
++            total++
++            if (c.green > 0.8f && c.red < 0.2f && c.blue < 0.2f) green++
++        }
++
++        println(
++            "DIAG_CARBON_64_P0_1 asyncDrawsInBg=$asyncDrawsInBg bgSubmits=$bgSubmits bgCommits=$bgCommits " +
++                "bgClosesPart1=$bgClosesPart1 closesWhileInBg=$closesWhileInBg bgClosesPart2=$bgClosesPart2 " +
++                "deferredFgCloses=$deferredFgCloses green=$green/$total"
++        )
++
++        assertEquals(0, asyncDrawsInBg, "#64 P0 #1: Async path recorded into SkSurface after setInBackground(true)")
++        assertEquals(0, bgSubmits, "#64 P0 #1: Background abort submitted Skia GPU work")
++        assertEquals(0, bgCommits, "#64 P0 #1: Background abort committed Metal command buffer")
++        assertEquals(0, bgClosesPart1, "#64 P0 #1: GpuContext.close() called in background during Part 1")
++        assertEquals(0, closesWhileInBg, "#64 P0 #1: Dirty GpuContext.close() invoked while backgrounded")
++        assertEquals(0, bgClosesPart2, "#64 P0 #1: bgContextCloses > 0 during dirty background teardown")
++        assertTrue(deferredFgCloses >= 1, "#64 P0 #1: Deferred dirty GpuContext was not closed on foreground")
++        assertTrue(total > 0 && green == total, "#64 P0 #1: Foreground recovery failed to render Green ($green/$total)")
++    }
++}
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalReviewTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalReviewTest.kt
+new file mode 100644
+index 00000000000..cebf49734e6
+--- /dev/null
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalReviewTest.kt
+@@ -0,0 +1,65 @@
++package androidx.compose.ui.window
++
++import androidx.compose.ui.viewinterop.InteropMutableTransaction
++import androidx.compose.ui.viewinterop.InteropSyncTransaction
++import kotlin.test.AfterTest
++import kotlin.test.BeforeTest
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFailsWith
++import kotlinx.cinterop.ExperimentalForeignApi
++import platform.CoreGraphics.CGRectMake
++import platform.Foundation.NSThread
++
++@OptIn(ExperimentalForeignApi::class)
++class HybridMetalReviewTest {
++    private var previousModeOverride: MetalRenderingMode? = null
++
++    @BeforeTest
++    fun setUp() {
++        previousModeOverride = metalRenderingModeOverride
++        metalRenderingModeOverride = MetalRenderingMode.Hybrid
++    }
++
++    @AfterTest
++    fun tearDown() {
++        metalRenderingModeOverride = previousModeOverride
++    }
++
++    private fun withView(transaction: InteropSyncTransaction, block: (HybridMetalView) -> Unit) {
++        check(NSThread.isMainThread)
++        val view = HybridMetalView({ transaction }, { true }) { it.clear(org.jetbrains.skia.Color.RED) }
++        try {
++            view.setFrame(CGRectMake(0.0, 0.0, 64.0, 64.0))
++            view.redrawer.setAttachedToWindow(true)
++            block(view)
++        } finally {
++            view.dispose()
++        }
++    }
++
++    @Test
++    fun successfulTransactionRunsOnce() {
++        var calls = 0
++        val batch = InteropMutableTransaction(true)
++        batch.scheduleFrameSynchronizedAction { calls++ }
++        withView(batch) { view ->
++            view.redrawer.render(false)
++            assertEquals(1, calls)
++        }
++    }
++
++    @Test
++    fun exceptionDoesNotReplayPreviousAction() {
++        var calls = 0
++        val batch = InteropMutableTransaction(true)
++        batch.scheduleFrameSynchronizedAction { calls++ }
++        batch.scheduleFrameSynchronizedAction { error("sentinel") }
++        withView(batch) { view ->
++            val t = assertFailsWith<IllegalStateException> { view.redrawer.render(false) }
++            assertEquals("sentinel", t.message)
++            println("PROBE error calls=$calls")
++            assertEquals(1, calls, "Completed action ran twice")
++        }
++    }
++}
+diff --git a/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalScreenReviewTest.kt b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalScreenReviewTest.kt
+new file mode 100644
+index 00000000000..156eeb54a0b
+--- /dev/null
++++ b/compose/ui/ui/src/uikitInstrumentedTest/kotlin/androidx/compose/ui/window/HybridMetalScreenReviewTest.kt
+@@ -0,0 +1,144 @@
++package androidx.compose.ui.window
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.size
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.test.captureScreenshot
++import androidx.compose.ui.test.runUIKitInstrumentedTest
++import androidx.compose.ui.test.utils.forEachSampledPixel
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.viewinterop.UIKitView
++import kotlin.test.AfterTest
++import kotlin.test.BeforeTest
++import kotlin.test.Test
++import kotlin.test.assertTrue
++import kotlinx.cinterop.ExperimentalForeignApi
++import platform.Foundation.NSNotificationCenter
++import platform.UIKit.UIColor
++import platform.UIKit.UISceneDidEnterBackgroundNotification
++import platform.UIKit.UISceneWillEnterForegroundNotification
++import platform.UIKit.UIView
++
++@OptIn(ExperimentalForeignApi::class)
++class HybridMetalScreenReviewTest {
++    private var previousModeOverride: MetalRenderingMode? = null
++
++    @BeforeTest
++    fun setUp() {
++        previousModeOverride = metalRenderingModeOverride
++        metalRenderingModeOverride = MetalRenderingMode.Hybrid
++        reviewOmitDrawable.value = false
++    }
++
++    @AfterTest
++    fun tearDown() {
++        reviewOmitDrawable.value = false
++        metalRenderingModeOverride = previousModeOverride
++    }
++
++    private fun UIView.findMetalView(): HybridMetalView? =
++        this as? HybridMetalView ?: subviews.firstNotNullOfOrNull { (it as UIView).findMetalView() }
++
++    @Test
++    fun afterBudgetOnNextDisplay() = verifyResumedFrame(false)
++
++    @Test
++    fun afterBackgroundDuringRetry() = verifyResumedFrame(true)
++
++    private fun verifyResumedFrame(suspendScene: Boolean) = runUIKitInstrumentedTest {
++        var changed by mutableStateOf(false)
++        setContent {
++            Box(Modifier.fillMaxSize().drawBehind { drawRect(if (changed) Color.Blue else Color.Red) })
++        }
++        waitForIdle()
++        val metal = checkNotNull(viewController.view.findMetalView())
++        val parent = checkNotNull(metal.superview)
++        val scene = checkNotNull(metal.window?.windowScene)
++        val center = NSNotificationCenter.defaultCenter
++        reviewFailedDraws.value = 0
++        reviewOmitDrawable.value = true
++        try {
++            changed = true
++            waitUntil("No Metal failure") { reviewFailedDraws.value > 0 }
++            if (suspendScene) {
++                center.postNotificationName(UISceneDidEnterBackgroundNotification, `object` = scene)
++                delay(120)
++            } else {
++                waitUntil("Automatic retries must end", timeoutMillis = 3_000) { !metal.redrawer.hasInvalidations }
++                assertTrue(reviewFailedDraws.value == 6, "Expected six attempts (1 + MAX_RETRY_COUNT=5), got ${reviewFailedDraws.value}")
++            }
++        } finally {
++            reviewOmitDrawable.value = false
++        }
++        println("RECOVERY background=$suspendScene failed=${reviewFailedDraws.value} needsRedraw=${metal.redrawer.needsRedraw}")
++        if (suspendScene) {
++            center.postNotificationName(UISceneWillEnterForegroundNotification, `object` = scene)
++        } else {
++            parent.setNeedsDisplay()
++        }
++        delay(120)
++        waitForIdle()
++        var blue = 0
++        var count = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 100) { _, _, c ->
++            count++
++            if (c == Color.Blue) blue++
++        }
++        println("RECOVERY background=$suspendScene blue=$blue total=$count")
++        assertTrue(count > 0 && blue == count, "After resume $blue / $count pixels blue")
++    }
++
++    @Test
++    fun afterLastComposeFrameLosesDrawable() = verifyFinalFrame(false, true)
++
++    @Test
++    fun afterUIKitMountLosesDrawable() = verifyFinalFrame(true, true)
++
++    @Test
++    fun normalUIKitMount() = verifyFinalFrame(true, false)
++
++    private fun verifyFinalFrame(interop: Boolean, hold: Boolean) = runUIKitInstrumentedTest {
++        var changed by mutableStateOf(false)
++        var recorded = 0
++        val child = UIView().apply { backgroundColor = UIColor.greenColor }
++        setContent {
++            val color = if (changed) Color.Blue else Color.Red
++            Box(Modifier.fillMaxSize().drawBehind { recorded++; drawRect(color) }) {
++                if (interop && changed) UIKitView(factory = { child }, modifier = Modifier.size(60.dp))
++            }
++        }
++        waitForIdle()
++        delay(100)
++        val view = checkNotNull(viewController.view.findMetalView())
++        reviewOmitDrawable.value = hold
++        val draws = recorded
++        try {
++            changed = true
++            waitUntil("new picture recorded") { recorded > draws }
++            delay(42)
++            if (hold && interop) assertTrue(child.window == null, "UIKit mounted before the matching frame")
++            println("SCREEN interop=$interop omit=$hold mounted=${child.window != null} draws=${recorded - draws} pending=${view.redrawer.hasInvalidations}")
++        } finally {
++            reviewOmitDrawable.value = false
++        }
++        delay(240)
++        waitForIdle()
++        if (interop) assertTrue(child.window != null, "UIKit never attached after recovery")
++        var red = 0
++        var blue = 0
++        var count = 0
++        captureScreenshot()!!.forEachSampledPixel(maxSamples = 100) { _, _, c ->
++            count++
++            if (c.red > 0.8f && c.blue < 0.15f) red++
++            if (c.blue > 0.8f && c.red < 0.15f) blue++
++        }
++        println("SCREEN after release interop=$interop omit=$hold mounted=${child.window != null} draws=${recorded - draws} pending=${view.redrawer.hasInvalidations} red=$red blue=$blue total=$count")
++        assertTrue(count > 0 && blue * 10 >= 8 * count, "After releasing drawables: red=$red blue=$blue total=$count")
++    }
++}
