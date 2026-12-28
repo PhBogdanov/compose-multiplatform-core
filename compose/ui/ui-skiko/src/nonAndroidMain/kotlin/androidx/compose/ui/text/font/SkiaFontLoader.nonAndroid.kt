@@ -36,7 +36,7 @@ internal class SkiaFontLoader(
 
     constructor(fontCache: FontCache = FontCache()) : this (fontCacheProvider = { fontCache })
 
-    private val fontCache: FontCache by lazy(fontCacheProvider)
+    internal val fontCache: FontCache by lazy(fontCacheProvider)
 
     override val fontCollection: Any
         get() = fontCache.fonts

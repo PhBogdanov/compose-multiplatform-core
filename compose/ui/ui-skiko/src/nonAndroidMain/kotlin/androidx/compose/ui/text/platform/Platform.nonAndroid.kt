@@ -29,4 +29,13 @@ internal enum class Platform {
     Android, // use case: a web app running in Chrome Android
 }
 
+internal val Platform.isApple: Boolean
+    get() = when (this) {
+        Platform.MacOS,
+        Platform.IOS,
+        Platform.TvOS,
+        Platform.WatchOS -> true
+        else -> false
+    }
+
 internal expect fun currentPlatform(): Platform

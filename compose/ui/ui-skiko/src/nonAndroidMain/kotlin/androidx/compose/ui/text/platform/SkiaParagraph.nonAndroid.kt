@@ -22,6 +22,7 @@ package androidx.compose.ui.text.platform
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.SkiaFontLoader
 import androidx.compose.ui.text.font.platformTypefacesLoader
 import kotlin.jvm.JvmMultifileClass
 import kotlin.jvm.JvmName
@@ -36,6 +37,11 @@ internal fun resolveParagraphFontCollection(
         ?: throw IllegalStateException("Unsupported font loader for $fontFamilyResolver")
     return backend.fontCollection as FontCollection
 }
+
+@OptIn(InternalComposeUiApi::class)
+internal fun resolveParagraphFontCache(
+    fontFamilyResolver: FontFamily.Resolver
+): FontCache? = (fontFamilyResolver.platformTypefacesLoader() as? SkiaFontLoader)?.fontCache
 
 internal fun FontStyle.toSkFontStyle(): SkFontStyle {
     return when (this) {

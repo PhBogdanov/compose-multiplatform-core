@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.LoadedFontFamily
 import androidx.compose.ui.text.font.SkiaFontLoader
 import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.text.font.createPlatformFontFamilyResolver
+import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMapNotNull
 import kotlin.jvm.JvmName
@@ -223,6 +224,14 @@ internal class FontCache {
         fonts.setAssetFontManager(fontProvider)
     }
 
+    // Registers a fresh synthetic alias without flushing FontCollection's paragraph cache,
+    // since the alias has never been queried prior to registration.
+    internal fun registerOpticalSizedTypeface(typeface: SkTypeface, alias: String) {
+        if (registered.add(alias)) {
+            fontProvider.registerTypeface(typeface, alias)
+        }
+    }
+
     internal fun load(font: PlatformFont): FontLoadResult {
         val typeface = typefacesCache.getOrPut(font.cacheKey) {
             loadTypeface(font)
@@ -345,5 +354,9 @@ internal fun FontVariation.Settings.toSkiaFontVariationList(): List<SkFontVariat
 internal fun SkTypeface.cloneWithVariationSettings(variationSettings: FontVariation.Settings): SkTypeface {
     if (variationSettings.settings.isEmpty()) return this
     val variations = variationSettings.toSkiaFontVariationList()
-    return makeClone(variations.toTypedArray())
+    return makeClone(variations.toTypedArray()).also { cloned ->
+        if (variationSettings.settings.fastAny { it.axisName == "opsz" }) {
+            AppleFontSupport.markExplicitOpticalSize(cloned.uniqueId)
+        }
+    }
 }

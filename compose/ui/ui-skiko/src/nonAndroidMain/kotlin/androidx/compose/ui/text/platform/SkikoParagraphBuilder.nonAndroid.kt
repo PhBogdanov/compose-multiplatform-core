@@ -106,6 +106,7 @@ private val DefaultFontSize = 16.sp
 private sealed interface ComputedStyle {
     val textForegroundStyle: ParagraphTextForegroundStyle
     val brushSize: Size
+    val density: Float
     val fontSize: Float
     val fontWeight: FontWeight?
     val fontStyle: FontStyle?
@@ -130,6 +131,7 @@ private sealed interface ComputedStyle {
     data class Immutable(
         override val textForegroundStyle: ParagraphTextForegroundStyle = ParagraphTextForegroundStyle.Unspecified,
         override val brushSize: Size = Size.Unspecified,
+        override val density: Float = 1f,
         override val fontSize: Float = Float.NaN,
         override val fontWeight: FontWeight? = null,
         override val fontStyle: FontStyle? = null,
@@ -163,7 +165,10 @@ private sealed interface ComputedStyle {
             return paint
         }
 
-        fun toSkTextStyle(resolvedFont: FontLoadResult?): SkTextStyle {
+        fun toSkTextStyle(
+            resolvedFont: FontLoadResult?,
+            fontCache: FontCache?,
+        ): SkTextStyle {
             val res = SkTextStyle()
             if (textForegroundStyle.color.isSpecified) {
                 res.color = textForegroundStyle.color.toArgb()
@@ -195,8 +200,19 @@ private sealed interface ComputedStyle {
                 res.addShadow(it.toSkShadow())
             }
 
-            letterSpacing?.let {
-                res.letterSpacing = it
+            // SpanStyle.resolveDefaults maps TextUnit.Unspecified to DefaultLetterSpacing (0.sp),
+            // so 0f represents no user letter-spacing override (matching Android's TextPaint path).
+            if (letterSpacing != null && letterSpacing != 0f) {
+                res.letterSpacing = letterSpacing
+            } else if (resolvedFont?.typeface != null) {
+                val trackingPx = AppleFontSupport.resolveTrackingPx(
+                    baseTypeface = resolvedFont.typeface,
+                    fontSizePx = fontSize,
+                    densityScale = density,
+                )
+                if (trackingPx != 0f) {
+                    res.letterSpacing = trackingPx
+                }
             }
 
             // Skia supports only a single locale per style. The locale is used, in particular,
@@ -212,8 +228,23 @@ private sealed interface ComputedStyle {
 
             res.fontSize = fontSize
             resolvedFont?.let {
-                res.fontFamilies = it.aliases.toTypedArray()
-                res.typeface = it.typeface
+                val opticalFont = it.typeface?.let { baseTypeface ->
+                    AppleFontSupport.resolveOpticalSizedFont(
+                        baseTypeface = baseTypeface,
+                        fontCache = fontCache,
+                        fontSizePx = fontSize,
+                        densityScale = density,
+                    )
+                }
+                val opticalAlias = opticalFont?.alias
+                res.fontFamilies = if (opticalAlias != null) {
+                    Array(it.aliases.size + 1) { index ->
+                        if (index == 0) opticalAlias else it.aliases[index - 1]
+                    }
+                } else {
+                    it.aliases.toTypedArray()
+                }
+                res.typeface = opticalFont?.typeface
             }
 
             baselineShift?.let {
@@ -231,6 +262,7 @@ private sealed interface ComputedStyle {
         fun toMutable() = Mutable(
             textForegroundStyle = textForegroundStyle,
             brushSize = brushSize,
+            density = density,
             fontSize = fontSize,
             fontWeight = fontWeight,
             fontStyle = fontStyle,
@@ -257,6 +289,7 @@ private sealed interface ComputedStyle {
     class Mutable(
         override var textForegroundStyle: ParagraphTextForegroundStyle,
         override var brushSize: Size,
+        override var density: Float,
         override var fontSize: Float,
         override var fontWeight: FontWeight?,
         override var fontStyle: FontStyle?,
@@ -279,6 +312,7 @@ private sealed interface ComputedStyle {
     ) : ComputedStyle {
         fun merge(density: Density, other: SpanStyle) {
             val fontSize = other.fontSize.toPx(density, fontSize)
+            this.density = density.density
             textForegroundStyle = textForegroundStyle.merge(other.toParagraphTextForegroundStyle())
             other.fontFamily?.let { fontFamily = it }
             this.fontSize = fontSize
@@ -308,6 +342,7 @@ private sealed interface ComputedStyle {
         fun toImmutable() = Immutable(
             textForegroundStyle = textForegroundStyle,
             brushSize = brushSize,
+            density = density,
             fontSize = fontSize,
             fontWeight = fontWeight,
             fontStyle = fontStyle,
@@ -343,6 +378,7 @@ private fun ComputedStyle(
 ) = ComputedStyle.Mutable(
     textForegroundStyle = spanStyle.toParagraphTextForegroundStyle(),
     brushSize = brushSize,
+    density = density.density,
     fontSize = with(density) { spanStyle.fontSize.toPx() },
     fontWeight = spanStyle.fontWeight,
     fontStyle = spanStyle.fontStyle,
@@ -667,6 +703,10 @@ internal class ParagraphBuilder(
         return pStyle
     }
 
+    private val paragraphFontCache: FontCache? by lazy {
+        resolveParagraphFontCache(fontFamilyResolver)
+    }
+
     private fun makeSkTextStyle(style: ComputedStyle.Immutable): SkTextStyle {
         // Resolve even on cache hits so these intrinsics observe their own font dependencies.
         val font = style.fontFamily?.let {
@@ -677,20 +717,28 @@ internal class ParagraphBuilder(
                 style.fontSynthesis ?: FontSynthesis.All,
             )
         }
+        val fontCache = if (AppleFontSupport.isCoreTextPlatform) paragraphFontCache else null
         val cached = skTextStylesCache.getOrPut(style) {
-            CachedSkTextStyle(font, it.toSkTextStyle(font))
+            CachedSkTextStyle(font, it.toSkTextStyle(font, fontCache))
         }
         // Equal styles can belong to different intrinsics, created before and after an async load.
         if (cached.font !== font) {
             cached.font = font
-            cached.style = style.toSkTextStyle(font)
+            cached.style = style.toSkTextStyle(font, fontCache)
         }
         return cached.style
     }
 
     internal val defaultFont by lazy {
         val loadResult = textStyle.resolveFontFamily(fontResolutions)
-        SkFont(loadResult?.typeface, defaultStyle.fontSize)
+        val typeface = loadResult?.typeface?.let {
+            AppleFontSupport.resolveOpticalSizedTypeface(
+                baseTypeface = it,
+                fontSizePx = defaultStyle.fontSize,
+                densityScale = defaultStyle.density,
+            )
+        }
+        SkFont(typeface, defaultStyle.fontSize)
     }
 
     /**
